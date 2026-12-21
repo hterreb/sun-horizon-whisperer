@@ -3945,6 +3945,7 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
 - **Note:** item 184 (contrail width near a plane, not merged yet) takes `min(1, scale)` for the trail. It stays correct with a smaller maximum.
 - **Check:** `utils.liveRadar` (the new maximum), `LivePlanes` (the transition on a plane after its first frame, none at the north edge and with reduced motion; the offset after a new answer goes to 0). Browser: a plane near the zenith at the new size, with no visible steps on a 60 Hz screen.
 - **Open:** the size (1.2 or 1.0) and the blend time, for the lookbook.
+- **Lookbook:** https://claude.ai/artifact/7Cr5ATE7QHNiQwtbMuNVkm (Z18/Z12/Z10 size, G0/G1 glide, J0/J1/J2/J4 blend, a combined tile; private). Measured there: a G0 step is about 1 px, 2.6 px at the closest point (10.6 px/s); the turn of 1.5°/s gives hops of 9.5–13.1 px at the answers.
 
 ### 190. Contrails last longer — S — [SUN-CHASER-2G](https://ainabler.sentry.io/issues/SUN-CHASER-2G)
 
