@@ -3940,12 +3940,32 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
 - **Spec (options for a lookbook):**
   1. **Size:** `PLANE_SCALE_MAX` 1.8 → 1.2 (22 px) or 1.0 (18 px, the near size before item 159). `PLANE_SCALE_MIN` stays 0.4.
   2. **Glide:** a `transform` transition of one tick, linear (`transform 250ms linear`), on the plane's outer div. No transition on the plane's first frame (the `glide` flag), when the plane crosses the edge at north in the 360° view, and with reduced motion.
-  3. **No jump:** on a new answer, the plane keeps the difference as an offset that goes to 0 in about 2 s, with the same curve as `smoothPlaneScale`. The trail point at the head follows the drawn place.
+  3. **No jump:** on a new answer, the plane keeps the difference as an offset that goes to 0 in about 2 s, with the same curve as `smoothPlaneScale`. The trail point at the head follows the drawn place. *(Replaced, see the analysis below.)*
   4. Reduced motion: no glide and no offset (as now).
 - **Note:** item 184 (contrail width near a plane, not merged yet) takes `min(1, scale)` for the trail. It stays correct with a smaller maximum.
-- **Check:** `utils.liveRadar` (the new maximum), `LivePlanes` (the transition on a plane after its first frame, none at the north edge and with reduced motion; the offset after a new answer goes to 0). Browser: a plane near the zenith at the new size, with no visible steps on a 60 Hz screen.
-- **Open:** the size (1.2 or 1.0) and the blend time, for the lookbook.
-- **Lookbook:** https://claude.ai/artifact/7Cr5ATE7QHNiQwtbMuNVkm (Z18/Z12/Z10 size, G0/G1 glide, J0/J1/J2/J4 blend, a combined tile; private). Measured there: a G0 step is about 1 px, 2.6 px at the closest point (10.6 px/s); the turn of 1.5°/s gives hops of 9.5–13.1 px at the answers.
+- **Lookbook:** https://claude.ai/artifact/7Cr5ATE7QHNiQwtbMuNVkm (Z18/Z12/Z10 size, G0/G1 glide, the jump options, a combined tile; private). Measured there: a G0 step is about 1 px, 2.6 px at the closest point (10.6 px/s).
+- **Decision (Lutz, 2026-12-21):** Z10 (`PLANE_SCALE_MAX` 1.0) and G1. The offset of spec point 3 (lookbook J1–J4) was rejected: "the contrails jump and bend, it is not smooth at all".
+- **Analysis of the jump:**
+  - Between two answers the app reckons a straight line along the track of the newest answer. In a turn the real path bends away from that line. At each answer the line moves (9.5–13.1 px in the lookbook's left turn of 1.5°/s) and also turns by the turn of the last 15 s (22°).
+  - The offset of spec point 3 took away the move of the place, but not the turn of the direction. The plane, its nose (`getLiveTilt` from the new line) and its trail changed direction at once, and the offset moved fastest at its start. So the trail got a corner and then an S at each answer.
+  - Measured with the lookbook's path functions every 250 ms over the 60 s loop (a left turn of 1.5°/s, straight from 37 s; the real path bends at most 1.5° per tick on the screen):
+
+    | Option | Sharpest bend per tick | Most px off the real plane |
+    |---|---|---|
+    | J0, now: straight line, jump at each answer | 111° (11.3 px jump) | 10.7 |
+    | B8: blend the old path into the new one over 8 s | 7.7° | 12.6 |
+    | A4: arc from the turn rate, then blend over 4 s | 7.1° | 4.1 |
+    | A8: arc from the turn rate, then blend over 8 s | 3.3° | 4.9 |
+    | 16 s delay on a curve through the answers | 1.0° | 105 (3.7 km) |
+
+  - The delay is the smoothest but shows the plane where it was, not where the user sees it in the sky, so it is not an option.
+- **Spec point 3, new (proposal A8):**
+  1. **Arc:** the turn rate of a plane is the change of its track between its last two answers over the time between their positions (data time minus `ageSec`), wrapped to ±180° and limited to ±3°/s (a standard-rate turn). It is 0 for a plane with one answer or a gap of more than 40 s. `deadReckon` goes along the chord of the arc: bearing = track + rate × t / 2, length = speed × t × sin(rate × t / 2) / (rate × t / 2).
+  2. **Blend:** for 8 s after a new answer, the drawn place (latitude, longitude, height) = old path + (new path − old path) × smoothstep(t / 8 s). The old path is the path drawn so far, also when that is still a blend. Smoothstep has a slope of 0 at both ends, so the place, the speed and the direction stay continuous: no jump and no corner.
+  3. The nose takes its direction from the drawn path (its place 1 s on, as now), and the trail takes the drawn place, so both bend with the plane.
+  4. Reduced motion: no arc and no blend (as now).
+- **Check:** `utils.liveRadar` (the new maximum; the turn rate from two answers, its limit and its 0 cases; the arc of a steady turn ends where the true arc ends), `LivePlanes` (the transition after the first frame, none at the north edge and with reduced motion; at a new answer the place and the direction 250 ms before and after differ by less than one tick's move and 5°). Browser: a turning plane near the zenith at 18 px, with no visible step, corner or S in its trail.
+- **Open:** the jump option (A8 recommended; B8 and A4 are in the lookbook too). `LIVE_LEAD_SEC` in `liveRadar.ts` is not used anywhere (dead constant).
 
 ### 190. Contrails last longer — S — [SUN-CHASER-2G](https://ainabler.sentry.io/issues/SUN-CHASER-2G)
 
