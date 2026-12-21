@@ -3868,6 +3868,14 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
 - **Built:** `scripts/celestrakDiskCache.ts` (`celestrakFromDisk`), used by `vite.config.ts` for `/api/satellites`. `satelliteFeed`: `fetchList` gives the reason of a failure; `handleAllRequest` sets `X-Celestrak-Status` and logs it; the plain path answers 308. `satelliteData`: `loadSatelliteData(now, fetch, report)` with one load at a time; `NIGHT_CATALOGUE_URL` and `fetchNightCatalogue` are removed (the night catalogue comes from `ALL_GROUPS_URL`). `useSatelliteTracking` reports through `monitoring.captureMessage`.
 - **Checked:** the tests above, typecheck (app and `tsconfig.node.json`), lint, build. On this computer 13 tests in other files (Sentry tags, the place name, the sunset show) also fail on `main` (Node 23 here, Node 22 in CI, where `main` is green).
 
+### 184. Live contrails: not thicker than 1 × near a plane — S — **✅ Done**
+
+- **Feedback (Lutz, 2026-10-26):** "condensate stripes can now look pretty thick when planes are close by".
+- **Root cause:** since item 159 the trail's width at the engine is `TRAIL_PX` × the plane's scale, and the scale goes up to 1.8 (12 km slant or nearer: every plane above about 60° at cruise height). So the width at the engine went from 1.5 px to 2.7 px, and a persistent trail (spread 8) went from a 12 px band to a 22 px band; at 40 % of its life it was 10 px at 0.6 opacity. Before item 159 the width stopped at 1.5 px, the same as the nearest plane of the decorative scene.
+- **Built:** `LivePlanes`: `thin` = `TRAIL_PX` × min(1, scale). A far plane's trail is still thinner; a near plane's trail is as wide as at 25 km. The trail still leaves the tail of the drawn (larger) plane.
+- **Open:** a trail keeps the width of its first point (`updateLiveTrails` never changes `thin`), so a trail that starts while its plane is far stays thin when the plane comes near. A width per point by its own distance would fix that (a scale in each point, and the paths grouped by width as well as by fade step); not built.
+- **Checked:** `LivePlanes`: a plane 5 km south at 10 km (scale 1.8) draws its trail at 1.6 px or less after 10 s of a medium trail (2.8 px without the fix); the plane 50 km south stays under 1 px.
+
 ### 186. Turning points: daylight ticker, countdown card, horizon calendar, polar countdown — L
 
 - **Feedback (2026-10-26):** "New feature idea: track sunset times over the year, how long until the next equinox or midwinter / midsummer. Create some creative ideas and pitch them to me in a lookbook."
