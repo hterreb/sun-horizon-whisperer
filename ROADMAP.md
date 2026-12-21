@@ -3965,7 +3965,20 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
   3. The nose takes its direction from the drawn path (its place 1 s on, as now), and the trail takes the drawn place, so both bend with the plane.
   4. Reduced motion: no arc and no blend (as now).
 - **Check:** `utils.liveRadar` (the new maximum; the turn rate from two answers, its limit and its 0 cases; the arc of a steady turn ends where the true arc ends), `LivePlanes` (the transition after the first frame, none at the north edge and with reduced motion; at a new answer the place and the direction 250 ms before and after differ by less than one tick's move and 5°). Browser: a turning plane near the zenith at 18 px, with no visible step, corner or S in its trail.
-- **Open:** the jump option (A8 recommended; B8 and A4 are in the lookbook too). `LIVE_LEAD_SEC` in `liveRadar.ts` is not used anywhere (dead constant).
+- **Decision (Lutz, 2026-12-21):** A8.
+- **Built:**
+  - Z10: `PLANE_SCALE_MAX` = 1.
+  - G1: the outer div of a live plane gets `transform 250ms linear` after its opacity transition. There is no glide on the plane's first frame, on a jump of more than half the width (across north), while the projection changes (a compass turn or a new screen size: the plane stays with the sky), and with reduced motion.
+  - A8, the arc: `useLivePlanes` gives each aircraft of a new answer a `turnRate` (`withTurnRates`, `getTurnRate`), and `deadReckon` follows it along the chord.
+  - A8, the blend: `getAircraftView` is now `getAircraftPlace` + `getPlaceView`. A `Flight` in `LivePlanes` keeps the flight before it (`from`) for `PATH_BLEND_SEC` (8 s). `flightPlace` blends the two places with `smoothstep` / `mixPlaces`. `settle` drops `from` when the blend is over, so the memory keeps no chain of answers. The nose (the place 1 s on), the trail and the leaving planes use the drawn place.
+- **Checked:**
+  - New tests: `utils.liveRadar` (4: the arc ends within 5 m of a true arc over 15 s, the turn rate and its limits, `withTurnRates`, smoothstep and `mixPlaces` across 180°) and `LivePlanes` (3: the glide rules, no glide across north, a new answer that is 1 km off and turned 20° stays continuous and is on the new arc after 9 s). Updated tests: the maximum scale, the transitions, and the grow test (it starts at 36 km now).
+  - Typecheck, lint, build and all 2244 tests pass.
+  - Browser (dev server, 1600 × 900; BigDataCloud, CelesTrak and the satellites stubbed; a stub feed; Open-Meteo made clear with a medium contrail; Sydney, 60 s at 60 fps). Plane A turns right at 2°/s around a point 8 km north at 10.5 km height; plane B flies straight 18 km south, 4 % faster than its feed speed. Both planes are 18 px, and the glide is on in 99–100 % of the frames. No frame step is more than 0.19 px (median 3–4 px/s). Around the answers the second difference over 0.5 s is at most 0.53 px (A) and 0.18 px (B). After the second answer, plane A's way goes on through each answer with no change (13° → 11°, 0° → −1°).
+- **Open:**
+  - The first answer of a plane has no turn rate, so a turning plane flies straight for 15 s. At the second answer the blend corrects that over 8 s. Measured on plane A near the zenith: 0.9 km off, its way swings 56° → −6° → 19° and its speed goes up to 2 ×, and the trail shows a bend. This happens once per plane, after the radar starts (later planes come into the feed far away, with a history). The proxy's 15 s edge cache rules out an early second request.
+  - `LIVE_LEAD_SEC` in `liveRadar.ts` is not used anywhere (dead constant).
+  - Item 184 (#272) expects a near scale of 1.8 in its test. Whichever PR merges second updates that test to 1, and `min(1, scale)` then has no effect.
 
 ### 190. Contrails last longer — S — [SUN-CHASER-2G](https://ainabler.sentry.io/issues/SUN-CHASER-2G)
 
