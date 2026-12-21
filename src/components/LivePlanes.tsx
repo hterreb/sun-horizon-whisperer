@@ -5,8 +5,9 @@ import { type LivePlanesState } from '@/hooks/useLivePlanes';
 import { useDoubleTap } from '@/hooks/useDoubleTap';
 import { type LiveAircraft } from '@/utils/planeFeed';
 import {
-  LIVE_MAX_AGE_MS, LIVE_POLL_MS, getAircraftView, getAirlineName, getLiveContrail, getLivePlaneScale, pickNearestVisible,
-  pickShownPlanes, slantDistanceM, smoothPlaneScale, type Observer, type SkyView,
+  LIVE_MAX_AGE_MS, LIVE_POLL_MS, PATH_BLEND_SEC, getAircraftPlace, getAirlineName, getLiveContrail, getLivePlaneScale,
+  getPlaceView, mixPlaces, pickNearestVisible, pickShownPlanes, slantDistanceM, smoothPlaneScale, smoothstep,
+  type AircraftPlace, type Observer, type SkyView,
 } from '@/utils/liveRadar';
 import {
   MAX_TRAIL_SEC, REDUCED_TRAIL_POINT_MS, TRAIL_POINT_MS, getTrailFadeTime, getTrailPaths, updateLiveTrails,
@@ -156,13 +157,14 @@ const TrailBody = React.memo(({ points, t, lifeMs, thin, spread, project, width 
 ));
 TrailBody.displayName = 'TrailBody';
 
-// An aircraft's place on the screen, its way across the screen and its slant distance.
+// An aircraft's drawn place on the screen, its way across the screen and its slant distance.
 const getScreenPlace = (
-  ac: LiveAircraft, view: SkyView, sec: number, observer: Observer, project: Project, width: number,
+  flight: Flight, view: SkyView, t: number, reducedMotion: boolean, observer: Observer, project: Project, width: number,
 ) => {
+  const { ac } = flight;
   const p = project(view.elevation, view.azimuth);
-  // The way across the screen: where it is 1 s later.
-  const next = getAircraftView(observer, ac, sec + 1);
+  // The way across the screen: where it is drawn 1 s later (item 189: on the drawn path).
+  const next = getPlaceView(observer, flightPlace(flight, t, reducedMotion, 1));
   const q = project(next.elevation, next.azimuth);
   // Across the edge of the 360° view the next point is on the other side: keep the way (dx 0),
   // and start a new trail on the other side (item 142). The speed is the one across the edge, so
@@ -172,19 +174,20 @@ const getScreenPlace = (
   const dx = edge ? 0 : rawDx;
   const dy = q.y - p.y;
   const screenSpeedPxS = Math.hypot(edge ? rawDx - Math.sign(rawDx) * width : rawDx, dy);
-  return { ac, view, p, dx, dy, edge, screenSpeedPxS, slantM: slantDistanceM(view, ac.altM, observer.elevationM) };
+  return { ac, flight, view, p, dx, dy, edge, screenSpeedPxS, slantM: slantDistanceM(view, ac.altM, observer.elevationM) };
 };
 
 // The visible aircraft, nearest first by slant distance, with their place and their way across
 // the screen; then the ones to show (item 110), with the ones shown before (item 159).
 const getShown = (
-  aircraft: LiveAircraft[], sec: number, observer: Observer, profile: HorizonProfile | null, project: Project,
-  width: number, compass: boolean, shownBefore: ReadonlySet<string>,
+  flights: Flight[], t: number, reducedMotion: boolean, observer: Observer, profile: HorizonProfile | null,
+  project: Project, width: number, compass: boolean, shownBefore: ReadonlySet<string>,
 ) => {
   const nearest = pickNearestVisible(
-    aircraft.map(ac => ({ ac, view: getAircraftView(observer, ac, sec) })), observer.elevationM, profile,
-  ).map(({ ac, view }) => {
-    const place = getScreenPlace(ac, view, sec, observer, project, width);
+    flights.map(flight => ({ ac: flight.ac, flight, view: getPlaceView(observer, flightPlace(flight, t, reducedMotion)) })),
+    observer.elevationM, profile,
+  ).map(({ flight, view }) => {
+    const place = getScreenPlace(flight, view, t, reducedMotion, observer, project, width);
     return { ...place, inView: place.p.x >= -50 && place.p.x <= width + 50 };
   });
   return pickShownPlanes(nearest, compass, shownBefore);
@@ -195,12 +198,28 @@ interface Flight {
   ac: LiveAircraft;
   lag: number; // s, the answer's age when it came
   receivedAt: number;
+  // Item 189: after a new answer, the path drawn before, which the plane leaves from `at` on.
+  from?: { flight: Flight; at: number };
 }
 // Seconds from the data time to `t`: the answer's age when it came (the device clock can differ a
 // little from the feed's) plus the time since, never further than the oldest answer the feed
 // keeps (a minute). With reduced motion only the answers move the planes.
 const flightSec = ({ lag, receivedAt }: Pick<Flight, 'lag' | 'receivedAt'>, t: number, reducedMotion: boolean): number =>
   lag + (reducedMotion ? 0 : Math.min(LIVE_MAX_AGE_MS, Math.max(0, t - receivedAt)) / 1000);
+// Item 189 (A8 of the plane lookbook): the drawn place at `t` (+ `ahead` s): on the arc of the
+// answer, and for PATH_BLEND_SEC after a new answer on the way from the path drawn before (itself
+// maybe a blend) to the new one. With reduced motion: no arc and no blend.
+const flightPlace = (flight: Flight, t: number, reducedMotion: boolean, ahead = 0): AircraftPlace => {
+  const sec = flightSec(flight, t, reducedMotion) + ahead;
+  if (reducedMotion) return getAircraftPlace({ ...flight.ac, turnRate: 0 }, sec);
+  const here = getAircraftPlace(flight.ac, sec);
+  if (!flight.from) return here;
+  const k = smoothstep((t + ahead * 1000 - flight.from.at) / (PATH_BLEND_SEC * 1000));
+  return k >= 1 ? here : mixPlaces(flightPlace(flight.from.flight, t, false, ahead), here, k);
+};
+// A flight whose blend is over forgets the path before, so the memory keeps no chain of answers.
+const settle = <F extends Flight>(flight: F, t: number): F =>
+  (flight.from && t - flight.from.at >= PATH_BLEND_SEC * 1000 ? { ...flight, from: undefined } : flight);
 
 // The layer's memory of one update (a tick or an answer of the feed), by hex.
 interface Update {
@@ -213,10 +232,12 @@ interface Update {
   tilts: Map<string, LiveTilt>; // item 143
   scales: Map<string, number>; // item 159
   firstShown: Map<string, number>; // when each plane came (item 159: its haze)
+  xs: Map<string, number>; // item 189: the drawn x, for the glide
+  project: Project | null; // item 189: a new projection (a compass turn) moves the planes at once
 }
 const firstUpdate = (closedAt: number | null): Update => ({
   key: '', state: null, t: 0, closedAt, shown: new Map(), leaving: new Map(), tilts: new Map(), scales: new Map(),
-  firstShown: new Map(),
+  firstShown: new Map(), xs: new Map(), project: null,
 });
 
 interface LivePlanesProps {
@@ -274,12 +295,15 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
   const closedAt = skyOpen ? null : (before.closedAt ?? t);
   const gone = closedAt !== null && (reducedMotion || t - closedAt >= FADE_OUT_SEC * 1000);
   const lag = state ? Math.min(30, Math.max(0, (receivedAt - state.feed.now) / 1000)) : 0;
-  const shown = state && !gone
-    ? getShown(
-      state.feed.aircraft, flightSec({ lag, receivedAt }, t, reducedMotion), observer, profile, project, width, compass,
-      new Set(before.shown.keys()),
-    )
-    : [];
+  // Item 189: a plane drawn before that gets a new answer goes from its drawn path to the new one
+  // (A8 of the plane lookbook). With reduced motion it moves at once.
+  const flights = state && !gone ? state.feed.aircraft.map((ac): Flight => {
+    const old = before.shown.get(ac.hex) ?? before.leaving.get(ac.hex);
+    if (!old || reducedMotion) return { ac, lag, receivedAt };
+    if (old.receivedAt === receivedAt) return old;
+    return { ac, lag, receivedAt, from: { flight: settle(old, receivedAt), at: receivedAt } };
+  }) : [];
+  const shown = getShown(flights, t, reducedMotion, observer, profile, project, width, compass, new Set(before.shown.keys()));
   // Item 159: a plane that was shown (or fading out) and is not shown now flies on from its last
   // data and fades out. With reduced motion it goes at once.
   const shownHexes = new Set(shown.map(({ ac }) => ac.hex));
@@ -292,16 +316,16 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
       if (!shownHexes.has(hex) && t - flight.since < FADE_OUT_SEC * 1000) leaving.set(hex, flight);
     });
   }
-  const leavingPlaces = [...leaving.values()].map(flight => {
-    const sec = flightSec(flight, t, false);
-    return getScreenPlace(flight.ac, getAircraftView(observer, flight.ac, sec), sec, observer, project, width);
-  });
+  const leavingPlaces = [...leaving.values()].map(flight => (
+    getScreenPlace(flight, getPlaceView(observer, flightPlace(flight, t, false)), t, false, observer, project, width)
+  ));
   // Each tilt follows from the plane's last one; each scale from its last one, smoothed (item
   // 159). A plane that is not shown or fading out drops out, so when it shows again it starts
   // fresh: its first tilt with no transition, its scale at once, its haze.
   const tilts = new Map<string, LiveTilt>();
   const scales = new Map<string, number>();
   const firstShown = new Map<string, number>();
+  const xs = new Map<string, number>();
   const planes = [...shown, ...leavingPlaces].map(({ ac, view, p, dx, dy, edge, slantM }) => {
     const tilt = getLiveTilt(before.tilts.get(ac.hex), dx, dy);
     const lastScale = before.scales.get(ac.hex);
@@ -311,6 +335,14 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
     tilts.set(ac.hex, tilt);
     scales.set(ac.hex, scale);
     firstShown.set(ac.hex, came);
+    xs.set(ac.hex, p.x);
+    // Item 189 (G1 of the plane lookbook): the plane glides to its new place over one tick. Not on
+    // its first frame, not across the north edge of the 360° view (a jump of over half the width),
+    // not while the projection changes (a compass turn: the plane keeps up with the sky), and not
+    // with reduced motion.
+    const lastX = before.xs.get(ac.hex);
+    const glide = !tilt.first && !reducedMotion && project === before.project && lastX !== undefined
+      && Math.abs(p.x - lastX) <= width / 2;
     // No haze on the way out (the lookbook) and with reduced motion.
     const haze = leaving.has(ac.hex) || reducedMotion ? 0 : getHazePx(t - came);
     const kind = getLiveContrail(ac.altM, contrail);
@@ -324,15 +356,15 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
       thin: TRAIL_PX * scale,
       spread: look.spread,
     } : null;
-    return { ac, view, p, tilt, scale, haze, trail, leaving: leaving.has(ac.hex) };
+    return { ac, view, p, tilt, scale, haze, trail, glide, leaving: leaving.has(ac.hex) };
   })
     // A fixed order: React does not move a plane's element (that would restart its fade).
     .sort((a, b) => (a.ac.hex < b.ac.hex ? -1 : 1));
   memoryRef.current = {
     before,
     last: {
-      key: updateKey, state, t, closedAt, leaving, tilts, scales, firstShown,
-      shown: new Map(shown.map(({ ac }) => [ac.hex, { ac, lag, receivedAt }])),
+      key: updateKey, state, t, closedAt, leaving, tilts, scales, firstShown, xs, project,
+      shown: new Map(shown.map(({ ac, flight }) => [ac.hex, settle(flight, t)])),
     },
   };
   /* eslint-enable react-hooks/refs */
@@ -397,7 +429,7 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
           })}
         </svg>
       )}
-      {planes.map(({ ac, view, p, tilt, scale, haze, leaving: fading }) => {
+      {planes.map(({ ac, view, p, tilt, scale, haze, glide, leaving: fading }) => {
         const id = parseInt(ac.hex.replace('~', ''), 16);
         return (
           <div
@@ -407,7 +439,9 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
               transform: `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`,
               // Item 159: a plane that leaves fades out; one that comes back fades in again.
               opacity: fading ? 0 : 1,
-              transition: reducedMotion ? undefined : fadeTransition(fading ? FADE_OUT_SEC : FADE_IN_SEC),
+              transition: reducedMotion
+                ? undefined
+                : `${fadeTransition(fading ? FADE_OUT_SEC : FADE_IN_SEC)}${glide ? `, transform ${TICK_MS}ms linear` : ''}`,
             }}
             data-testid="live-plane"
           >
