@@ -3930,6 +3930,38 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
 - **Check:** `utils.shareLink`: an opaque id; rounding, the UTC minute, a zone with `+`, no zone and no moment; plain params, an edited, made-up or broken id are ignored; the id removed. `utils.shareCard`: the text goes to the share sheet. `ShareCardButton` and `DaylightDetails`: the exact text and link. `SunTracker`: a link opens its place, zone and moment, with no geolocation request, the saved place unchanged and the id removed.
 - **Open:** a located (GPS) place has no `tz` in the link, so a recipient in another zone sees its clock times in their own zone (as for a typed place). The share title stays "Sunset" also on the countdown card.
 
+### 189. Live planes: smaller when near, and a smooth flight — M — [SUN-CHASER-2F](https://ainabler.sentry.io/issues/SUN-CHASER-2F)
+
+- **Feedback (2026-11-08 16:45 CET, Sentry):** "Planes are way too big and sometimes jump or stutter". Found in the Sentry audit of 2026-12-21; the event had expired, so the place and the release are not known.
+- **Now:**
+  - Size: item 159 (Z3) set `getLivePlaneScale` (`liveRadar`) = (25 km / slant)^0.8, from 0.4 to 1.8 (`PLANE_SCALE_MAX`) × the 18 px silhouette. A plane at 12 km slant or nearer is 32 px: at 10 km height, every plane above about 56°.
+  - Stutter: `LivePlanes` moves a plane on a 250 ms tick (`TICK_MS`) with `transform: translate()`. The transition is on `opacity` only (`fadeTransition`), so a plane moves in 4 steps per second. A near plane crosses the screen fastest, so its steps are the largest.
+  - Jump: the plane's place is dead reckoning (`deadReckon`) from the newest answer. A new answer comes every 15 s (`LIVE_POLL_MS`). The place reckoned from the old answer and the place from the new one differ (most in a turn or a change of speed), and the plane moves that difference at once.
+- **Spec (options for a lookbook):**
+  1. **Size:** `PLANE_SCALE_MAX` 1.8 → 1.2 (22 px) or 1.0 (18 px, the near size before item 159). `PLANE_SCALE_MIN` stays 0.4.
+  2. **Glide:** a `transform` transition of one tick, linear (`transform 250ms linear`), on the plane's outer div. No transition on the plane's first frame (the `glide` flag), when the plane crosses the edge at north in the 360° view, and with reduced motion.
+  3. **No jump:** on a new answer, the plane keeps the difference as an offset that goes to 0 in about 2 s, with the same curve as `smoothPlaneScale`. The trail point at the head follows the drawn place.
+  4. Reduced motion: no glide and no offset (as now).
+- **Note:** item 184 (contrail width near a plane, not merged yet) takes `min(1, scale)` for the trail. It stays correct with a smaller maximum.
+- **Check:** `utils.liveRadar` (the new maximum), `LivePlanes` (the transition on a plane after its first frame, none at the north edge and with reduced motion; the offset after a new answer goes to 0). Browser: a plane near the zenith at the new size, with no visible steps on a 60 Hz screen.
+- **Open:** the size (1.2 or 1.0) and the blend time, for the lookbook.
+
+### 190. Contrails last longer — S — [SUN-CHASER-2G](https://ainabler.sentry.io/issues/SUN-CHASER-2G)
+
+- **Feedback (2026-11-16 07:11 CET, Sentry):** "Plane condensate should last for way longer". Found in the Sentry audit of 2026-12-21. The feedback does not say if it is about the live planes or the scene planes, or which contrail kind showed.
+- **Now:**
+  - Item 142 (decision 2026-10-11) set `CONTRAIL_LOOK` (`planes.ts`): short 60 s, medium 300 s, persistent 600–900 s; `MAX_TRAIL_SEC` 600.
+  - Live planes take `min(MAX_TRAIL_SEC, lifeSec[0])` (`LivePlanes`): 60, 300 or 600 s. A persistent trail never gets more than 600 s. `MAX_TRAIL_POINTS` (120) × `TRAIL_POINT_MS` (5 s) also stops at 600 s.
+  - The opacity (`getTrailOpacity`) is 0.9 at the start, 0.6 at 40 % of the life, then goes to 0. So a short trail is faint after about 40 s.
+  - The kind comes from the forecast: above 8000 m the forecast kind, else none (`getLiveContrail`).
+- **Spec:**
+  1. Longer lives: short 60 → 120 s, medium 300 → 600 s, persistent 600–900 → 1200–1800 s. `MAX_TRAIL_SEC` 600 → 1800.
+  2. Live planes take a random life in the kind's range, as the scene planes do, not the low end.
+  3. The point count stays at most 120: `TRAIL_POINT_MS` = life / 120 (at least 5 s), so a longer trail costs no more points.
+  4. Scene planes take the same table (`CONTRAIL_LOOK`), so both kinds of plane match.
+- **Check:** `utils.planes` (the table), `utils.liveTrails` (a persistent trail lives 1200–1800 s with at most 120 points), `LivePlanes` (a trail after its plane leaves stays for its new life). The frame budget of items 92–97 (0.5 ms per frame) with 40 long trails in the compass view.
+- **Open:** the values (spec 1). A lookbook is not needed for a time value, but a screenshot of a sky after 20 min of persistent trails shows if the sky gets too busy.
+
 ## Ongoing — Easter eggs and special events (S each, pick any time)
 
 Rules for all items:
