@@ -3982,6 +3982,7 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
   4. Scene planes take the same table (`CONTRAIL_LOOK`), so both kinds of plane match.
 - **Check:** `utils.planes` (the table), `utils.liveTrails` (a persistent trail lives 1200–1800 s with at most 120 points), `LivePlanes` (a trail after its plane leaves stays for its new life). The frame budget of items 92–97 (0.5 ms per frame) with 40 long trails in the compass view.
 - **Open:** the values (spec 1). A lookbook is not needed for a time value, but a screenshot of a sky after 20 min of persistent trails shows if the sky gets too busy.
+- **Decision (Lutz, 2026-12-21):** the lives of spec 1 (120 / 600 / 1200–1800 s), for the live and the scene planes (spec 4). And the trail stays bright longer: `getTrailOpacity` (shared by both) is 0.9 at the start, 0.6 at 70 % of the life (was 40 %), then goes to 0 (= 2 × (1 − a)).
 
 ## Ongoing — Easter eggs and special events (S each, pick any time)
 
