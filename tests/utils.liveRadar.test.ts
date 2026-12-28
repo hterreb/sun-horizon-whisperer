@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  AIRLINE_COUNT, MAX_COMPASS_PLANES, MAX_NORMAL_PLANES, MIN_ELEVATION_DEG, MIN_SCREEN_SPEED_PX_S, deadReckon, distanceAndBearing, getAircraftView, getAirlineName, getLiveContrail, getLivePlaneScale, pickNearestVisible, pickShownPlanes, slantDistanceM,
+  AIRLINE_COUNT, MAX_TURN_RATE, getTurnRate, mixPlaces, smoothstep, withTurnRates, MAX_COMPASS_PLANES, MAX_NORMAL_PLANES, MIN_ELEVATION_DEG, MIN_SCREEN_SPEED_PX_S, deadReckon, distanceAndBearing, getAircraftView, getAirlineName, getLiveContrail, getLivePlaneScale, pickNearestVisible, pickShownPlanes, slantDistanceM,
   isAircraftVisible, planeFeedUrl, getLivePlanesTag, smoothPlaneScale, STICKY_SCREEN_SPEED_PX_S, SWAP_NEARER_RATIO,
 } from '@/utils/liveRadar';
 import { PLANE_WIDTH_PX } from '@/utils/planes';
@@ -49,6 +49,60 @@ describe('deadReckon', () => {
     const still = deadReckon({ ...start, speedKt: 0, track: 0 }, 60);
     expect(still.lat).toBeCloseTo(start.lat, 9);
     expect(still.lon).toBeCloseTo(start.lon, 9);
+  });
+});
+
+// Item 189 (A8 of the plane lookbook): an arc from the turn of the last two answers.
+describe('deadReckon on an arc, and the turn rate (item 189)', () => {
+  const start = { ...RAVENSBURG, speedKt: 450, track: 90 };
+  // The true arc: 1 ms straight steps, the track turned after each.
+  const trueArc = (rate: number, sec: number) => {
+    let at: { lat: number; lon: number } = start;
+    for (let i = 0; i < sec * 1000; i++) at = deadReckon({ ...at, speedKt: 450, track: 90 + rate * (i + 0.5) / 1000 }, 0.001);
+    return at;
+  };
+
+  it('ends a steady turn where the true arc ends; no rate is a straight line', () => {
+    for (const rate of [3, -1.5]) {
+      const arc = deadReckon({ ...start, turnRate: rate }, 15);
+      // 5 m of 3.5 km: the chord keeps the bearing of its start, the true arc turns with the meridians.
+      expect(distanceAndBearing(arc, trueArc(rate, 15)).distanceM).toBeLessThan(5);
+    }
+    expect(deadReckon({ ...start, turnRate: 0 }, 15)).toEqual(deadReckon(start, 15));
+    // A 3°/s turn for 15 s (45°) ends 1 km off the straight line.
+    expect(distanceAndBearing(deadReckon({ ...start, turnRate: 3 }, 15), deadReckon(start, 15)).distanceM).toBeGreaterThan(1_000);
+  });
+
+  it('takes the turn rate from two answers: the track change over the time between the positions', () => {
+    const before = { track: 90, ageSec: 0 };
+    expect(getTurnRate(undefined, 0, { track: 120, ageSec: 0 }, 15_000)).toBe(0);
+    expect(getTurnRate(before, 0, { track: 120, ageSec: 0 }, 15_000)).toBeCloseTo(2, 6);
+    expect(getTurnRate(before, 0, { track: 60, ageSec: 0 }, 15_000)).toBeCloseTo(-2, 6);
+    expect(getTurnRate({ track: 350, ageSec: 0 }, 0, { track: 10, ageSec: 0 }, 15_000)).toBeCloseTo(20 / 15, 6); // over north
+    expect(getTurnRate(before, 0, { track: 120, ageSec: 5 }, 15_000)).toBeCloseTo(3, 6); // positions 10 s apart
+    expect(getTurnRate(before, 0, { track: 180, ageSec: 0 }, 15_000)).toBe(MAX_TURN_RATE);
+    expect(getTurnRate(before, 0, { track: 0, ageSec: 0 }, 15_000)).toBe(-MAX_TURN_RATE);
+    expect(getTurnRate(before, 0, { track: 120, ageSec: 0 }, 41_000)).toBe(0); // a gap of over 40 s
+    // No new position: the last rate.
+    expect(getTurnRate({ ...before, turnRate: 1.5 }, 0, { track: 90, ageSec: 15 }, 15_000)).toBe(1.5);
+  });
+
+  it('gives each aircraft of an answer its rate from the answer before, by hex', () => {
+    const feed = withTurnRates(
+      { now: 0, aircraft: [aircraft({ hex: 'a', track: 90 })] },
+      { now: 15_000, aircraft: [aircraft({ hex: 'a', track: 105 }), aircraft({ hex: 'b', track: 105 })] },
+    );
+    expect(feed.aircraft.map(ac => ac.turnRate)).toEqual([1, 0]);
+    expect(withTurnRates(null, { now: 0, aircraft: [aircraft()] }).aircraft[0].turnRate).toBe(0);
+  });
+
+  it('blends two places on the smoothstep curve, over 180° the short way', () => {
+    expect([0, 0.5, 1, -1, 2].map(smoothstep)).toEqual([0, 0.5, 1, 0, 1]);
+    expect(smoothstep(0.25)).toBeCloseTo(0.15625, 6);
+    const mid = mixPlaces({ lat: 0, lon: 179, altM: 10_000 }, { lat: 2, lon: -179, altM: 11_000 }, 0.5);
+    expect(mid.lat).toBeCloseTo(1, 6);
+    expect(mid.lon).toBeCloseTo(180, 6);
+    expect(mid.altM).toBe(10_500);
   });
 });
 
@@ -195,16 +249,17 @@ describe('the card and the look', () => {
     expect(AIRLINE_COUNT).toBeLessThanOrEqual(70);
   });
 
-  // Item 159, Z3 of the plane lookbook: (25 km / slant)^0.8, 0.4-1.8 × the 18 px silhouette.
+  // Item 159, Z3 of the plane lookbook: (25 km / slant)^0.8 × the 18 px silhouette, from 0.4 to 1
+  // (item 189, Z10: at most 18 px).
   it('draws a plane bigger by its slant distance, near true perspective', () => {
     expect(getLivePlaneScale(25_000)).toBe(1);
     expect(getLivePlaneScale(50_000)).toBeCloseTo(0.5 ** 0.8, 6);
-    expect(getLivePlaneScale(10_000)).toBe(1.8);
+    expect(getLivePlaneScale(10_000)).toBe(1);
     expect(getLivePlaneScale(150_000)).toBe(0.4);
-    // The lookbook's pass: 7.8 px at 71 km, 24.1 px at the closest point, 17.4 km.
+    // The lookbook's pass: 7.8 px at 71 km, 18 px at the closest point, 17.4 km.
     expect(PLANE_WIDTH_PX * getLivePlaneScale(71_200)).toBeCloseTo(7.8, 1);
-    expect(PLANE_WIDTH_PX * getLivePlaneScale(17_400)).toBeCloseTo(24.1, 1);
-    expect(getLivePlaneScale(20_000)).toBeGreaterThan(getLivePlaneScale(21_000));
+    expect(PLANE_WIDTH_PX * getLivePlaneScale(17_400)).toBe(18);
+    expect(getLivePlaneScale(30_000)).toBeGreaterThan(getLivePlaneScale(31_000));
   });
 
   it('smooths the scale with a 1 s time constant, with no overshoot', () => {

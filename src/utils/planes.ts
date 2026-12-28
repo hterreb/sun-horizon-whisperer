@@ -31,12 +31,13 @@ export const getContrail = (tempC: number | null | undefined, rhPercent: number 
 
 // How long a point of the trail lasts (s) and how wide it spreads (× its first width). Every
 // trail stays where the plane made it and fades from its older end (item 142, SUN-CHASER-1H and
-// 1N: "even longer and longer lasting"): short 1 min, medium 5 min, persistent 10-15 min (a
-// random life per plane) that spreads to a wide band.
+// 1N: "even longer and longer lasting"). Item 190 (SUN-CHASER-2G: "should last for way longer"):
+// short 2 min, medium 10 min, persistent 20-30 min (a random life per plane) that spreads to a
+// wide band. The scene planes and the live planes use this table.
 export const CONTRAIL_LOOK: Record<Exclude<ContrailKind, 'none'>, { lifeSec: [number, number]; spread: number }> = {
-  short: { lifeSec: [60, 60], spread: 1.5 },
-  medium: { lifeSec: [300, 300], spread: 2.5 },
-  persistent: { lifeSec: [600, 900], spread: 8 },
+  short: { lifeSec: [120, 120], spread: 1.5 },
+  medium: { lifeSec: [600, 600], spread: 2.5 },
+  persistent: { lifeSec: [1200, 1800], spread: 8 },
 };
 
 // The planes cannot be seen through fog, a cloud deck, rain or a storm. Drizzle, snow and hail
@@ -93,9 +94,12 @@ export const getTrailPieces = (x: number, dx: number, duration: number, count: n
     growSec: duration / count,
   }));
 
-// A point of a trail at `a` = its age / its life (0-1): 0.9 when made, 0.6 at 40 % of its life,
-// then down to 0. The same for the pieces here and the live trails (item 142).
-export const getTrailOpacity = (a: number): number => (a < 0.4 ? 0.9 - 0.75 * a : Math.max(0, 1 - a));
+// A point of a trail at `a` = its age / its life (0-1): 0.9 when made, 0.6 at TRAIL_KNEE of its
+// life (item 190: 70 %, was 40 %, so the trail looks there for most of its life), then down to 0.
+// The same for the pieces here and the live trails (item 142).
+export const TRAIL_KNEE = 0.7;
+export const getTrailOpacity = (a: number): number =>
+  (a < TRAIL_KNEE ? 0.9 - (0.3 / TRAIL_KNEE) * a : Math.max(0, (0.6 / (1 - TRAIL_KNEE)) * (1 - a)));
 
 // The keyframes of one plane's trail pieces, one animation per piece (item 142: every running
 // animation costs main-thread time in each frame, so not one to grow and one to fade). From its
@@ -104,7 +108,7 @@ export const getTrailOpacity = (a: number): number => (a < 0.4 ? 0.9 - 0.75 * a 
 export const getTrailKeyframes = (name: string, growSec: number, lifeSec: number, thin: number): string => {
   const grown = Math.min(1, growSec / lifeSec);
   const round = (n: number) => Math.round(n * 10_000) / 10_000;
-  const stops = [...new Set([0, grown, 0.4, 1])].sort((a, b) => a - b);
+  const stops = [...new Set([0, grown, TRAIL_KNEE, 1])].sort((a, b) => a - b);
   return `@keyframes ${name}{${stops.map(o =>
     `${round(o * 100)}%{transform:scale(${round(Math.min(1, o / grown))},${round(thin + (1 - thin) * o)});opacity:${round(getTrailOpacity(o))}}`,
   ).join('')}}`;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  MAX_TRAIL_POINTS, MAX_TRAILS, TAIL_SHIFT_PX_S, TRAIL_FADE_STEPS, TRAIL_GAP_MS, TRAIL_POINT_MS, getTrailFadeTime,
-  getTrailPaths, getTrailWidth, updateLiveTrails, type LiveTrail, type SkyPoint, type TrailPlane,
+  MAX_TRAIL_POINTS, MAX_TRAIL_SEC, MAX_TRAILS, TAIL_SHIFT_PX_S, TRAIL_FADE_STEPS, TRAIL_GAP_MS, TRAIL_POINT_MS, getTrailFadeTime,
+  getLiveTrailLifeMs, getTrailPaths, getTrailWidth, updateLiveTrails, type LiveTrail, type SkyPoint, type TrailPlane,
 } from '@/utils/liveTrails';
 import { getTrailOpacity } from '@/utils/planes';
 
@@ -99,14 +99,42 @@ describe('updateLiveTrails', () => {
 
   it('keeps at most 120 points per plane, the newest', () => {
     let trails: LiveTrail[] = [];
-    // A point every second for 200 s, with a long life: 201 points without the limit.
+    // A point at each update (reduced motion), every second for 200 s, with a long life: 201
+    // points without the limit.
     for (let t = 0; t <= 200_000; t += 1_000) {
-      trails = updateLiveTrails(trails, [plane('a', 90 + t / 10_000, { lifeMs: 900_000 })], t, 1_000);
+      trails = updateLiveTrails(trails, [plane('a', 90 + t / 10_000, { lifeMs: 900_000 })], t, 0);
     }
     expect(MAX_TRAIL_POINTS).toBe(120);
     expect(trails[0].points).toHaveLength(120);
     expect(trails[0].points[0].t).toBe(81_000);
     expect(trails[0].points[119].t).toBe(200_000);
+  });
+
+  // Item 190: a longer trail costs no more points.
+  it('spaces the points of a longer trail at life / 120, at least 5 s; a 30 min trail keeps 120 points', () => {
+    const run = (lifeMs: number, ms: number) => {
+      let trails: LiveTrail[] = [];
+      for (let t = 0; t <= ms; t += 1_000) trails = updateLiveTrails(trails, [plane('a', 90 + t / 10_000, { lifeMs })], t, TRAIL_POINT_MS);
+      return trails[0].points;
+    };
+    expect(run(600_000, 20_000).map(p => p.t)).toEqual([0, 5_000, 10_000, 15_000, 20_000]);
+    expect(run(1_800_000, 60_000).map(p => p.t)).toEqual([0, 15_000, 30_000, 45_000, 60_000]);
+    const long = run(1_800_000, 2_000_000);
+    expect(long).toHaveLength(120);
+    expect(long[0].t).toBe(2_000_000 - 119 * 15_000 - 5_000); // the oldest within its 30 min
+  });
+
+  it('gives a live plane a trail life in its kind\'s range, fixed by its hex code (item 190)', () => {
+    expect(getLiveTrailLifeMs([600, 600], 'a1b2c3')).toBe(600_000);
+    const lives = ['a1b2c3', '3c6444', '~2a0f00', '400a1e'].map(hex => getLiveTrailLifeMs([1200, 1800], hex));
+    lives.forEach(life => {
+      expect(life).toBeGreaterThanOrEqual(1_200_000);
+      expect(life).toBeLessThanOrEqual(1_800_000);
+    });
+    expect(new Set(lives).size).toBe(4);
+    expect(getLiveTrailLifeMs([1200, 1800], 'a1b2c3')).toBe(lives[0]);
+    expect(getLiveTrailLifeMs([1200, 1800], 'zz')).toBe(1_200_000); // not hex: the low end
+    expect(getLiveTrailLifeMs([1200, 3600], '0003e7')).toBe(MAX_TRAIL_SEC * 1000);
   });
 
   it('keeps at most 40 trails: the oldest fading trail goes first', () => {
@@ -138,7 +166,7 @@ describe('getTrailPaths', () => {
     // Ages 100 s (faded: not drawn), 90 s and 50 s.
     expect(paths.map(p => p.step)).toEqual([18, 10]);
     // Step 18 is drawn at the age of its middle, 92.5 % of the life.
-    expect(paths[0]).toEqual({ step: 18, d: 'M110 200L120 200', opacity: 0.07, width: 5.7 });
+    expect(paths[0]).toEqual({ step: 18, d: 'M110 200L120 200', opacity: 0.15, width: 5.7 });
     expect(paths[1].d).toBe('M120 200L130 200');
     expect(paths[1].opacity).toBe(Math.round(getTrailOpacity(0.525) * 100) / 100);
   });
@@ -146,7 +174,7 @@ describe('getTrailPaths', () => {
   it('joins the segments of one step into one path', () => {
     const points = [point(10, 0), point(11, 100), point(12, 200)];
     expect(getTrailPaths(points, 1_000, look, project, 3600)).toEqual([
-      { step: 0, d: 'M100 200L110 200L120 200', opacity: 0.88, width: 2.1 },
+      { step: 0, d: 'M100 200L110 200L120 200', opacity: 0.89, width: 2.1 },
     ]);
   });
 
@@ -166,9 +194,11 @@ describe('getTrailPaths', () => {
 });
 
 describe('the fade', () => {
-  it('fades as the decorative pieces: 0.9 when made, 0.6 at 40 % of the life, 0 at its end', () => {
+  it('fades as the decorative pieces: 0.9 when made, 0.6 at 70 % of the life (item 190), 0 at its end', () => {
     expect(getTrailOpacity(0)).toBe(0.9);
-    expect(getTrailOpacity(0.4)).toBeCloseTo(0.6);
+    expect(getTrailOpacity(0.35)).toBeCloseTo(0.75);
+    expect(getTrailOpacity(0.7)).toBeCloseTo(0.6);
+    expect(getTrailOpacity(0.85)).toBeCloseTo(0.3);
     expect(getTrailOpacity(1)).toBe(0);
     expect(getTrailWidth(2, 3, 0)).toBe(2);
     expect(getTrailWidth(2, 3, 1)).toBe(6);

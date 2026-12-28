@@ -6,14 +6,19 @@
 import { MAX_COMPASS_PLANES } from './liveRadar';
 import { getTrailOpacity } from './planes';
 
-// A trail is never longer than this (s), whatever the forecast: also the persistent one, which
-// lasts 10-15 min in the decorative scene.
-export const MAX_TRAIL_SEC = 600;
-// A point every 5 s, plus the live head. With reduced motion, only the feed's points (one with
-// each answer, every 15 s): 0 = a point at each update.
+// A trail is never longer than this (s), whatever the forecast (item 190: the persistent
+// trail's 30 min).
+export const MAX_TRAIL_SEC = 1800;
+// Item 190: a live plane's trail life (ms) in its kind's range (CONTRAIL_LOOK), as the scene planes
+// take, fixed per plane by its hex code.
+export const getLiveTrailLifeMs = ([min, max]: [number, number], hex: string): number =>
+  Math.min(MAX_TRAIL_SEC, min + (((parseInt(hex.replace('~', ''), 16) % 1000) || 0) / 999) * (max - min)) * 1000;
+// A point every 5 s, plus the live head; item 190: a longer trail every life / MAX_TRAIL_POINTS,
+// so it costs no more points (a 30 min trail: one every 15 s). With reduced motion, only the
+// feed's points (one with each answer, every 15 s): 0 = a point at each update.
 export const TRAIL_POINT_MS = 5_000;
 export const REDUCED_TRAIL_POINT_MS = 0;
-// At most this many points per plane (600 s at one every 5 s), and at most this many trails,
+// At most this many points per plane (10 min at one every 5 s), and at most this many trails,
 // fading ones included: the oldest fading trail goes first.
 export const MAX_TRAIL_POINTS = 120;
 export const MAX_TRAILS = MAX_COMPASS_PLANES;
@@ -82,7 +87,8 @@ export const updateLiveTrails = (
       const k = Math.min(1, (TAIL_SHIFT_PX_S * Math.max(0, t - trail.head.t)) / 1000 / (Math.hypot(shiftX, shiftY) || 1));
       const head: SkyPoint = { az: plane.az, el: plane.el, t, ox: trail.head.ox + k * shiftX, oy: trail.head.oy + k * shiftY };
       const last = trail.points[trail.points.length - 1];
-      const points = !last || t - last.t >= spacingMs ? [...trail.points, head].slice(-MAX_TRAIL_POINTS) : trail.points;
+      const spacing = spacingMs > 0 ? Math.max(spacingMs, trail.lifeMs / MAX_TRAIL_POINTS) : 0;
+      const points = !last || t - last.t >= spacing ? [...trail.points, head].slice(-MAX_TRAIL_POINTS) : trail.points;
       updated = { ...trail, points, head };
     } else if (trail.active) {
       updated = { ...trail, active: false };

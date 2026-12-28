@@ -3,7 +3,7 @@
 // rules and the card's airline name. No React, no DOM.
 
 import { elevationAngleDeg, horizonAngleAt, type HorizonProfile } from './horizonUtils';
-import { roundPlace, type LiveAircraft } from './planeFeed';
+import { roundPlace, type LiveAircraft, type LiveFeed } from './planeFeed';
 import { type ContrailKind } from './planes';
 
 export const LIVE_POLL_MS = 15_000;
@@ -29,12 +29,18 @@ export const planeFeedUrl = (latitude: number, longitude: number): string => {
 };
 
 // The aircraft `sec` seconds after its position: on with its ground speed and track (a short
-// straight line on the sphere; fine for the 20-80 s between two answers).
-export const deadReckon = (ac: Pick<LiveAircraft, 'lat' | 'lon' | 'speedKt' | 'track'>, sec: number): { lat: number; lon: number } => {
-  const d = (ac.speedKt * KNOT_MS * sec) / EARTH_RADIUS_M;
+// straight line on the sphere; fine for the 20-80 s between two answers). With a turn rate (item
+// 189, A8 of the plane lookbook) on an arc, along its chord: the bearing turned by half the turn,
+// the length speed × t × sin(half) / half.
+export const deadReckon = (
+  ac: Pick<LiveAircraft, 'lat' | 'lon' | 'speedKt' | 'track' | 'turnRate'>, sec: number,
+): { lat: number; lon: number } => {
+  const half = ((ac.turnRate ?? 0) * sec * RAD) / 2;
+  const chord = Math.abs(half) < 1e-9 ? 1 : Math.sin(half) / half;
+  const d = (ac.speedKt * KNOT_MS * sec * chord) / EARTH_RADIUS_M;
   const lat1 = ac.lat * RAD;
   const lon1 = ac.lon * RAD;
-  const brg = ac.track * RAD;
+  const brg = ac.track * RAD + half;
   const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brg));
   const lon2 = lon1 + Math.atan2(Math.sin(brg) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
   return { lat: lat2 / RAD, lon: ((((lon2 / RAD) + 540) % 360) - 180) };
@@ -66,13 +72,68 @@ export interface SkyView {
   distanceM: number;
 }
 
+export interface AircraftPlace {
+  lat: number;
+  lon: number;
+  altM: number;
+}
+
+// Where the aircraft is `sec` seconds after the data time (its own position age included).
+export const getAircraftPlace = (ac: LiveAircraft, sec: number): AircraftPlace => ({
+  ...deadReckon(ac, sec + ac.ageSec), altM: ac.altM,
+});
+
+// Where a place is in the observer's sky.
+export const getPlaceView = (observer: Observer, at: AircraftPlace): SkyView => {
+  const { distanceM, bearing } = distanceAndBearing(observer, at);
+  const elevation = distanceM < 1 ? 90 : elevationAngleDeg(at.altM - observer.elevationM, distanceM);
+  return { azimuth: bearing, elevation, distanceM };
+};
+
 // Where the aircraft is in the sky `sec` seconds after the data time (its own position age
 // included).
-export const getAircraftView = (observer: Observer, ac: LiveAircraft, sec: number): SkyView => {
-  const at = deadReckon(ac, sec + ac.ageSec);
-  const { distanceM, bearing } = distanceAndBearing(observer, at);
-  const elevation = distanceM < 1 ? 90 : elevationAngleDeg(ac.altM - observer.elevationM, distanceM);
-  return { azimuth: bearing, elevation, distanceM };
+export const getAircraftView = (observer: Observer, ac: LiveAircraft, sec: number): SkyView =>
+  getPlaceView(observer, getAircraftPlace(ac, sec));
+
+// Item 189 (A8 of the plane lookbook): after a new answer, a drawn plane goes from the path drawn
+// so far to the new answer's path over this time, on the smoothstep curve. Its slope is 0 at both
+// ends, so the place, the speed and the direction stay continuous: no jump and no corner. Shorter
+// than the 15 s between two answers, so a blend is over when the next answer comes.
+export const PATH_BLEND_SEC = 8;
+export const smoothstep = (u: number): number => {
+  const k = Math.min(1, Math.max(0, u));
+  return k * k * (3 - 2 * k);
+};
+// The place at k (0-1) of the way from a to b (the longitude across 180° the short way).
+export const mixPlaces = (a: AircraftPlace, b: AircraftPlace, k: number): AircraftPlace => ({
+  lat: a.lat + (b.lat - a.lat) * k,
+  lon: a.lon + ((((b.lon - a.lon) % 360) + 540) % 360 - 180) * k,
+  altM: a.altM + (b.altM - a.altM) * k,
+});
+
+// Item 189: an aircraft's turn rate (°/s, + = right) from its last two answers: the change of its
+// track over the time between their positions, at most a standard-rate turn (3°/s). 0 for a new
+// aircraft or after a gap of more than 40 s; the last rate when the position is not new.
+export const MAX_TURN_RATE = 3;
+export const TURN_RATE_MAX_GAP_SEC = 40;
+export const getTurnRate = (
+  before: Pick<LiveAircraft, 'track' | 'ageSec' | 'turnRate'> | undefined, beforeNow: number,
+  ac: Pick<LiveAircraft, 'track' | 'ageSec'>, now: number,
+): number => {
+  if (!before) return 0;
+  const gapSec = (now - beforeNow) / 1000 - ac.ageSec + before.ageSec;
+  if (gapSec > TURN_RATE_MAX_GAP_SEC) return 0;
+  if (gapSec <= 0) return before.turnRate ?? 0;
+  const turn = ((((ac.track - before.track) % 360) + 540) % 360) - 180;
+  return Math.min(MAX_TURN_RATE, Math.max(-MAX_TURN_RATE, turn / gapSec));
+};
+// A new answer with each aircraft's turn rate from the answer before (by hex).
+export const withTurnRates = (before: LiveFeed | null, feed: LiveFeed): LiveFeed => {
+  const last = new Map(before?.aircraft.map(ac => [ac.hex, ac]) ?? []);
+  return {
+    ...feed,
+    aircraft: feed.aircraft.map(ac => ({ ...ac, turnRate: getTurnRate(last.get(ac.hex), before?.now ?? 0, ac, feed.now) })),
+  };
 };
 
 // An aircraft shows at 5° or more above the horizon and above the terrain (item 13).
@@ -150,13 +211,13 @@ export const getLiveContrail = (altM: number, forecast: ContrailKind): ContrailK
   altM > CONTRAIL_MIN_ALT_M ? forecast : 'none';
 
 // Item 159 (Z3 of the plane lookbook): the silhouette's scale (× PLANE_WIDTH_PX, 18 px) by the
-// slant distance, near true perspective: (25 km / slant)^0.8, from 0.4 (7 px, 79 km or farther)
-// to 1.8 (32 px, 12 km or nearer). A plane grows while it comes nearer and gets smaller while it
-// flies away (a pass at 17 km: about 8 px → 24 px → 8 px).
+// slant distance, near true perspective: (25 km / slant)^0.8, from 0.4 (7 px, 79 km or farther).
+// Item 189 (Z10, SUN-CHASER-2F: "Planes are way too big"): at most 1 (18 px, 25 km or nearer; was
+// 1.8, 32 px). A plane grows while it comes nearer and gets smaller while it flies away.
 export const PLANE_SCALE_REF_M = 25_000;
 export const PLANE_SCALE_EXP = 0.8;
 export const PLANE_SCALE_MIN = 0.4;
-export const PLANE_SCALE_MAX = 1.8;
+export const PLANE_SCALE_MAX = 1;
 export const getLivePlaneScale = (slantM: number): number =>
   Math.min(PLANE_SCALE_MAX, Math.max(PLANE_SCALE_MIN, (PLANE_SCALE_REF_M / slantM) ** PLANE_SCALE_EXP));
 

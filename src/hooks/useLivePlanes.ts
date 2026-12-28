@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LIVE_MAX_AGE_MS, LIVE_POLL_MS, planeFeedUrl, type LiveStatus } from '@/utils/liveRadar';
+import { LIVE_MAX_AGE_MS, LIVE_POLL_MS, planeFeedUrl, withTurnRates, type LiveStatus } from '@/utils/liveRadar';
 import { roundPlace, type LiveFeed } from '@/utils/planeFeed';
 
 // The live radar's feed (ROADMAP item 96): one request to our proxy every 15 s, only while
@@ -44,7 +44,9 @@ export const useLivePlanes = (enabled: boolean, latitude: number, longitude: num
         .then(feed => {
           if (own.signal.aborted) return;
           if (!Array.isArray(feed?.aircraft)) throw new Error('no aircraft list');
-          setState({ feed, receivedAt: Date.now() });
+          // Item 189: each aircraft's turn rate from the answer before, for the arc of its dead reckoning.
+          const receivedAt = Date.now();
+          setState(prev => ({ feed: withTurnRates(prev?.feed ?? null, feed), receivedAt }));
           setStatus('ok');
           setRefreshing(false);
         })

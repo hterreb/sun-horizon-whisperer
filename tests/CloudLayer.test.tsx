@@ -1547,7 +1547,7 @@ describe('planes and contrails (ROADMAP item 96)', () => {
       expect(speed).toBeGreaterThanOrEqual(0.3 * getWaterSpeedFactor(phone.width) - 1e-9);
       expect(speed).toBeLessThanOrEqual(0.6 * getWaterSpeedFactor(phone.width) + 1e-9);
       expect(plane.contrail).toBe('medium');
-      expect(plane.lifeSec).toBe(300);
+      expect(plane.lifeSec).toBe(600);
       // It ends just off the right edge; its trail stays in the sky (item 142).
       expect(plane.x + plane.dx).toBeCloseTo(101);
       expect(plane.lights).toBeUndefined(); // by day the silhouette
@@ -1585,8 +1585,8 @@ describe('planes and contrails (ROADMAP item 96)', () => {
     const overridden = firstPlaneAt({ planeOverride: 'persistent' }, 4)!;
     expect(overridden.ms).toBe(20_500);
     expect(overridden.plane.contrail).toBe('persistent');
-    expect(overridden.plane.lifeSec).toBeGreaterThanOrEqual(600);
-    expect(overridden.plane.lifeSec).toBeLessThanOrEqual(900);
+    expect(overridden.plane.lifeSec).toBeGreaterThanOrEqual(1200);
+    expect(overridden.plane.lifeSec).toBeLessThanOrEqual(1800);
     expect(firstPlaneAt({ contrail: undefined }, 4)!.plane.contrail).toBe('none');
   });
 
@@ -1617,7 +1617,7 @@ describe('planes and contrails (ROADMAP item 96)', () => {
     container.querySelector('[data-testid="scene-plane"]')!.closest<HTMLElement>('[style*="moveAcrossX"]')!;
 
   it('draws a short or medium trail in pieces that stay; the plane ends at 101 %, the last fade removes it (item 142)', () => {
-    for (const [kind, life] of [['short', 60], ['medium', 300]] as const) {
+    for (const [kind, life] of [['short', 120], ['medium', 600]] as const) {
       const { container, unmount } = planeScene(`?plane=${kind}`);
       expect(container.querySelectorAll('[data-testid="scene-plane"]')).toHaveLength(1);
       const wrapper = wrapperOf(container);
