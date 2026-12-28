@@ -39,7 +39,7 @@ describe('isInstalledApp (ROADMAP item 90)', () => {
     expect(isInstalledApp()).toBe(true);
     delete (navigator as Navigator & { standalone?: boolean }).standalone;
 
-    Object.defineProperty(document, 'referrer', { value: 'android-app://com.ainabler.sunchaser/', configurable: true });
+    Object.defineProperty(document, 'referrer', { value: 'android-app://page.chaser.sun/', configurable: true });
     expect(isInstalledApp()).toBe(true);
   });
 });

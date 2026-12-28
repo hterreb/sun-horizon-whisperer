@@ -20,7 +20,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testDetailsGiveThePlaySkuAndThePrice() async throws {
-        XCTAssertEqual(Store.productID(sku: "premium"), "com.ainabler.sunchaser.premium")
+        XCTAssertEqual(Store.productID(sku: "premium"), "page.chaser.sun.premium")
         let details = try await Store.details(skus: ["premium"])
         XCTAssertEqual(details.count, 1)
         XCTAssertEqual(details.first?["itemId"] as? String, "premium")
@@ -33,7 +33,7 @@ final class StoreTests: XCTestCase {
         let before = await Store.purchases()
         XCTAssertTrue(before.isEmpty)
 
-        try session.buyProduct(productIdentifier: "com.ainabler.sunchaser.premium")
+        try session.buyProduct(productIdentifier: "page.chaser.sun.premium")
         let purchases = await Store.purchases()
         XCTAssertEqual(purchases.compactMap { $0["itemId"] as? String }, ["premium"])
 
