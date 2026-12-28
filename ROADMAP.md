@@ -3996,6 +3996,18 @@ Frame budget for items 92–97: each new scene feature adds at most 0.5 ms per f
 - **Check:** `utils.planes` (the table), `utils.liveTrails` (a persistent trail lives 1200–1800 s with at most 120 points), `LivePlanes` (a trail after its plane leaves stays for its new life). The frame budget of items 92–97 (0.5 ms per frame) with 40 long trails in the compass view.
 - **Open:** the values (spec 1). A lookbook is not needed for a time value, but a screenshot of a sky after 20 min of persistent trails shows if the sky gets too busy.
 - **Decision (Lutz, 2026-12-21):** the lives of spec 1 (120 / 600 / 1200–1800 s), for the live and the scene planes (spec 4). And the trail stays bright longer: `getTrailOpacity` (shared by both) is 0.9 at the start, 0.6 at 70 % of the life (was 40 %), then goes to 0 (= 2 × (1 − a)).
+- **Built:**
+  - `CONTRAIL_LOOK`: 120 / 600 / 1200–1800 s. `MAX_TRAIL_SEC` 1800.
+  - `getTrailOpacity` has its knee at `TRAIL_KNEE` (0.7). The keyframes of the scene trail pieces stop there too.
+  - Live planes: `getLiveTrailLifeMs` (`liveTrails.ts`) gives a life in the kind's range, fixed per plane by its hex code (the same plane gets the same life when its trail starts again).
+  - `updateLiveTrails` spaces the points of each trail at life / `MAX_TRAIL_POINTS`, at least `TRAIL_POINT_MS`: 5 s up to a 10 min trail, 10–15 s for a persistent one. Reduced motion keeps a point at each answer.
+  - The scene planes already took a random life from `CONTRAIL_LOOK` (spec 4): no change.
+- **Checked:**
+  - New tests in `utils.liveTrails` (2): the point spacing (a 30 min trail keeps 120 points) and the life per hex code. Updated tests: the table, the fade and the keyframes (`utils.planes`, `utils.liveTrails`), the scene plane lives (`CloudLayer`), and the medium trail's 10 min (`LivePlanes`). The 120-point limit test uses reduced motion now: with the new spacing only reduced motion can reach the limit.
+  - Typecheck, lint, build and all 2246 tests pass.
+  - Browser (dev server, 412 × 860, Sydney in the morning; BigDataCloud, CelesTrak and the satellites stubbed; Open-Meteo made clear with a persistent contrail; a stub feed of 8 planes that pass 8–35 km away within 20 min; the page clock fast-forwarded). The sky has 1 trail after 5 min, 3 after 10 min and 6 after 20 min. They are wide bows (item 189: the sky mapping), and the newest ones stay bright. No page errors.
+  - The frame budget: a live trail still has 120 points at most and there are still 40 trails at most, so the worst case of a compass turn does not change. The scene planes keep their 12–24 trail pieces (one CSS animation each) for the longer life. On a persistent day (a plane every 3–6 min) there are about twice as many running pieces: from about 36 to about 70. This is not measured on a phone; item 91 measured about 21 µs of style work per animation per frame.
+- **Open:** is the sky after 20 min of persistent trails too busy (the screenshots in the PR)?
 
 ## Ongoing — Easter eggs and special events (S each, pick any time)
 

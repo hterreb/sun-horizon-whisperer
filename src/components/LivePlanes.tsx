@@ -10,7 +10,7 @@ import {
   type AircraftPlace, type Observer, type SkyView,
 } from '@/utils/liveRadar';
 import {
-  MAX_TRAIL_SEC, REDUCED_TRAIL_POINT_MS, TRAIL_POINT_MS, getTrailFadeTime, getTrailPaths, updateLiveTrails,
+  REDUCED_TRAIL_POINT_MS, TRAIL_POINT_MS, getLiveTrailLifeMs, getTrailFadeTime, getTrailPaths, updateLiveTrails,
   type LiveTrail, type SkyPoint, type TrailPlane,
 } from '@/utils/liveTrails';
 import { CONTRAIL_LOOK, TRAIL_PX, PLANE_WIDTH_PX, type ContrailKind } from '@/utils/planes';
@@ -352,7 +352,7 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
     const tail = getTailOffset(tilt, PLANE_WIDTH_PX * scale);
     const trail: TrailPlane | null = look && !edge ? {
       hex: ac.hex, az: view.azimuth, el: view.elevation, ox: tail.x, oy: tail.y,
-      lifeMs: Math.min(MAX_TRAIL_SEC, look.lifeSec[0]) * 1000,
+      lifeMs: getLiveTrailLifeMs(look.lifeSec, ac.hex),
       thin: TRAIL_PX * scale,
       spread: look.spread,
     } : null;

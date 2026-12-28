@@ -237,8 +237,8 @@ describe('LivePlanes (ROADMAP item 96)', () => {
         run(4_250);
         expect(screen.queryByTestId('live-plane')).toBeNull();
         expect(points().slice(0, trail.length - 1)).toEqual(trail.slice(0, -1));
-        // Medium: 5 min. The older end fades first, then the trail goes.
-        run(300_000 - 24_250 + 250);
+        // Medium: 10 min (item 190). The older end fades first, then the trail goes.
+        run(600_000 - 24_250 + 250);
         expect(points()[0]).toEqual(trail[1]); // the oldest point went
         run(25_000);
         expect(screen.queryAllByTestId('live-plane-trail')).toHaveLength(0);
@@ -259,9 +259,9 @@ describe('LivePlanes (ROADMAP item 96)', () => {
         run(4_250);
         expect(screen.queryByTestId('live-plane')).toBeNull();
         const trail = points();
-        run(200_000);
+        run(500_000);
         expect(points()).toEqual(trail); // the points stay where they are
-        run(101_000);
+        run(101_000); // medium: 10 min (item 190)
         expect(screen.queryByTestId('live-planes')).toBeNull();
       } finally {
         vi.useRealTimers();

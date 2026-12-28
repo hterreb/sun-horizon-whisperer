@@ -32,10 +32,10 @@ describe('getContrail', () => {
     expect(getContrail(Number.NaN, 70)).toBe('none');
   });
 
-  it('lets a short trail fade in 1 min, a medium one in 5 min, a persistent one over 10-15 min (item 142)', () => {
-    expect(CONTRAIL_LOOK.short.lifeSec).toEqual([60, 60]);
-    expect(CONTRAIL_LOOK.medium.lifeSec).toEqual([300, 300]);
-    expect(CONTRAIL_LOOK.persistent.lifeSec).toEqual([600, 900]);
+  it('lets a short trail fade in 2 min, a medium one in 10 min, a persistent one over 20-30 min (item 190)', () => {
+    expect(CONTRAIL_LOOK.short.lifeSec).toEqual([120, 120]);
+    expect(CONTRAIL_LOOK.medium.lifeSec).toEqual([600, 600]);
+    expect(CONTRAIL_LOOK.persistent.lifeSec).toEqual([1200, 1800]);
     // The spread stays 1.5 / 2.5 / 8.
     expect([CONTRAIL_LOOK.short.spread, CONTRAIL_LOOK.medium.spread, CONTRAIL_LOOK.persistent.spread]).toEqual([1.5, 2.5, 8]);
   });
@@ -70,7 +70,7 @@ describe('the planes', () => {
   });
 
   it('makes a piece in at most a tenth of the life, 12-24 pieces (item 142)', () => {
-    // A short trail (60 s) on a 200 s crossing: ceil(10 × 200 / 60) = 34, at most 24.
+    // A 60 s trail on a 200 s crossing: ceil(10 × 200 / 60) = 34, at most 24.
     expect(getTrailPieceCount(200, 60)).toBe(24);
     expect(getTrailPieceCount(100, 60)).toBe(17);
     // Medium and persistent: at least 12.
@@ -79,14 +79,14 @@ describe('the planes', () => {
   });
 
   it('grows, spreads and fades a piece with one animation (item 142)', () => {
-    // Grown at 10 % of the life; 0.6 at 40 %; spread from 0.5 to 1 × the band over the life.
+    // Grown at 10 % of the life; 0.6 at 70 % (item 190); spread from 0.5 to 1 × the band over the life.
     expect(getTrailKeyframes('planeTrail1', 30, 300, 0.5)).toBe('@keyframes planeTrail1{' +
       '0%{transform:scale(0,0.5);opacity:0.9}' +
-      '10%{transform:scale(1,0.55);opacity:0.825}' +
-      '40%{transform:scale(1,0.7);opacity:0.6}' +
+      '10%{transform:scale(1,0.55);opacity:0.8571}' +
+      '70%{transform:scale(1,0.85);opacity:0.6}' +
       '100%{transform:scale(1,1);opacity:0}}');
-    // A piece that takes longer than 40 % of the life to grow: still grown at its own stop.
-    expect(getTrailKeyframes('p', 30, 60, 0.5)).toContain('40%{transform:scale(0.8,0.7);opacity:0.6}50%{transform:scale(1,0.75)');
+    // A piece that takes longer than 70 % of the life to grow: still grown at its own stop.
+    expect(getTrailKeyframes('p', 48, 60, 0.5)).toContain('70%{transform:scale(0.875,0.85);opacity:0.6}80%{transform:scale(1,0.9)');
   });
 
   it('splits a trail into pieces that cover the crossing, each grown while the plane passes it', () => {
