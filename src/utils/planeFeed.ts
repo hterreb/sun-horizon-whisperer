@@ -213,7 +213,13 @@ export const handlePlanesRequest = async (
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return upstreamFailed(response.status);
-    return json(200, mapFeed(await response.json(), Date.now()), PLANES_CACHE_CONTROL);
+    const answer = json(200, mapFeed(await response.json(), Date.now()), PLANES_CACHE_CONTROL);
+    // adsb.lol's quota of the key (or IP address): a curl shows how many requests are left today.
+    for (const name of ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset']) {
+      const value = response.headers.get(name);
+      if (value) answer.headers.set(name, value);
+    }
+    return answer;
   } catch {
     return upstreamFailed('error');
   }

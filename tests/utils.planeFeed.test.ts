@@ -70,6 +70,14 @@ describe('handlePlanesRequest', () => {
     expect(Object.keys(body.aircraft[0]).sort()).toEqual(['ageSec', 'altM', 'callsign', 'hex', 'lat', 'lon', 'speedKt', 'track', 'type']);
   });
 
+  it("passes adsb.lol's quota headers on, so that a curl shows the requests left today", async () => {
+    const quota = { 'x-ratelimit-limit': '1000, 1000;w=86400', 'x-ratelimit-remaining': '987', 'x-ratelimit-reset': '5695' };
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ now: 1, ac: [] }), { status: 200, headers: quota }));
+    const response = await handlePlanesRequest(request('?lat=47.8&lon=9.6'), fetchFn as unknown as typeof fetch);
+    for (const [name, value] of Object.entries(quota)) expect(response.headers.get(name)).toBe(value);
+    expect((await handlePlanesRequest(request('?lat=47.8&lon=9.6'), ok({}))).headers.has('x-ratelimit-remaining')).toBe(false);
+  });
+
   it('answers 400 for a bad place and 405 for another method, without asking adsb.lol', async () => {
     const fetchFn = ok({});
     expect((await handlePlanesRequest(request('?lat=x&lon=9'), fetchFn)).status).toBe(400);
