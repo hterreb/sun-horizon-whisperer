@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { exportBackup, importBackup } from '@/utils/backup';
+import { exportBackup, handOffUrl, importBackup, takeHandOff } from '@/utils/backup';
 
 // ROADMAP item 16: the collection and the choices go to a file and back, to move to
 // sun.chaser.page (localStorage is per origin) or to another device.
@@ -57,6 +57,46 @@ describe('backup', () => {
     expect(importBackup(JSON.stringify({ app: 'other', data: { language: 'de' } }))).toBeNull();
     expect(importBackup(JSON.stringify({ app: 'sun-chaser', data: 'x' }))).toBeNull();
     expect(importBackup(' '.repeat(1_000_001))).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+});
+
+// ROADMAP item 16: the old host sends the data along in the link to the new host.
+describe('hand-off from sun-chaser.vercel.app', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('sends nothing from another host', () => {
+    expect(handOffUrl(new URL('https://sun.chaser.page/'))).toBeNull();
+    expect(handOffUrl(new URL('http://localhost:8080/'))).toBeNull();
+  });
+
+  it('goes to the same page on the new host, with no hash when the device has no data', () => {
+    expect(handOffUrl(new URL('https://sun-chaser.vercel.app/?s=abc'))).toBe('https://sun.chaser.page/?s=abc');
+  });
+
+  it('takes the badges and choices to the new host, which keeps its own', () => {
+    localStorage.setItem('collection', JSON.stringify({ 'fish:pike': '2026-10-01T00:00:00.000Z' }));
+    localStorage.setItem('language', 'de');
+    localStorage.setItem('temperature-unit', 'fahrenheit');
+    const link = handOffUrl(new URL('https://sun-chaser.vercel.app/?s=abc'))!;
+    expect(link.startsWith('https://sun.chaser.page/?s=abc#import=')).toBe(true);
+    // The new host: another origin, with a badge and a language of its own.
+    localStorage.clear();
+    localStorage.setItem('collection', JSON.stringify({ 'bird:heron': '2026-12-29T00:00:00.000Z' }));
+    localStorage.setItem('language', 'it');
+    expect(takeHandOff(new URL(link))).toBe('/?s=abc');
+    expect(JSON.parse(localStorage.getItem('collection')!)).toEqual({
+      'bird:heron': '2026-12-29T00:00:00.000Z',
+      'fish:pike': '2026-10-01T00:00:00.000Z',
+    });
+    expect(localStorage.getItem('language')).toBe('it');
+    expect(localStorage.getItem('temperature-unit')).toBe('fahrenheit');
+  });
+
+  it('ignores another hash and survives a broken link', () => {
+    expect(takeHandOff(new URL('https://sun.chaser.page/#top'))).toBeNull();
+    expect(takeHandOff(new URL('https://sun.chaser.page/#import=%E0%A4%A'))).toBe('/');
+    expect(takeHandOff(new URL('https://sun.chaser.page/#import=nonsense'))).toBe('/');
     expect(localStorage.length).toBe(0);
   });
 });

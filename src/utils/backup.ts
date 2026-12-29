@@ -33,18 +33,22 @@ const mergeDates = (current: string | null, imported: string): string => {
   return JSON.stringify(merged);
 };
 
-export const exportBackup = (now = new Date()): string => {
+const collect = (): Record<string, string> => {
   const data: Record<string, string> = {};
   for (const key of BACKUP_KEYS) {
     const value = localStorage.getItem(key);
     if (value !== null) data[key] = value;
   }
-  return JSON.stringify({ app: APP, version: 1, exported: now.toISOString(), data });
+  return data;
 };
+
+export const exportBackup = (now = new Date()): string =>
+  JSON.stringify({ app: APP, version: 1, exported: now.toISOString(), data: collect() });
 
 // The number of entries saved, or null when the text is no Sun Chaser backup. The loaders check
 // each value when they read it, as for any saved value. Throws when storage is blocked or full.
-export const importBackup = (text: string): number | null => {
+// keepSaved: a choice that is saved already stays (the badges still merge).
+export const importBackup = (text: string, { keepSaved = false } = {}): number | null => {
   if (text.length > MAX_LENGTH) return null;
   const backup = parseEntries(text);
   if (backup.app !== APP || !isEntries(backup.data)) return null;
@@ -52,8 +56,35 @@ export const importBackup = (text: string): number | null => {
   for (const key of BACKUP_KEYS) {
     const value = backup.data[key];
     if (typeof value !== 'string') continue;
-    localStorage.setItem(key, MERGED_KEYS.has(key) ? mergeDates(localStorage.getItem(key), value) : value);
+    const merged = MERGED_KEYS.has(key);
+    if (keepSaved && !merged && localStorage.getItem(key) !== null) continue;
+    localStorage.setItem(key, merged ? mergeDates(localStorage.getItem(key), value) : value);
     count += 1;
   }
   return count;
+};
+
+// The move to sun.chaser.page (ROADMAP item 16): the old host sends the device's data along in
+// the link's hash, which no server gets, and the new host saves it before the app starts.
+export const OLD_HOST = 'sun-chaser.vercel.app';
+export const NEW_ORIGIN = 'https://sun.chaser.page';
+const HAND_OFF = '#import=';
+
+// The same page on the new host, with the data when the device has any; null on another host.
+export const handOffUrl = (url: URL, now = new Date()): string | null => {
+  if (url.hostname !== OLD_HOST) return null;
+  const target = NEW_ORIGIN + url.pathname + url.search;
+  return Object.keys(collect()).length ? `${target}${HAND_OFF}${encodeURIComponent(exportBackup(now))}` : target;
+};
+
+// Saves the data of a hand-off link and returns the URL without it; null for any other URL.
+// Anyone can make such a link, so it only adds: a saved choice stays, badges merge.
+export const takeHandOff = (url: URL): string | null => {
+  if (!url.hash.startsWith(HAND_OFF)) return null;
+  try {
+    importBackup(decodeURIComponent(url.hash.slice(HAND_OFF.length)), { keepSaved: true });
+  } catch {
+    // A broken link or blocked storage: the app starts without the old data.
+  }
+  return url.pathname + url.search;
 };
