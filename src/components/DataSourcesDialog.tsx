@@ -69,7 +69,7 @@ const DataSourcesDialog: React.FC<DataSourcesDialogProps> = ({ onClose }) => {
     },
     { label: 'dataSources.radio', credits: STREAMS.map(({ name }) => ({ name })) },
     // Item 175: the services that get a request but give no data.
-    { label: 'dataSources.hosting', credits: [{ name: 'Vercel', href: 'https://vercel.com/' }] },
+    { label: 'dataSources.hosting', credits: [{ name: 'Cloudflare', href: 'https://www.cloudflare.com/' }] },
     { label: 'dataSources.errors', credits: [{ name: 'Sentry', href: 'https://sentry.io/' }] },
   ];
 

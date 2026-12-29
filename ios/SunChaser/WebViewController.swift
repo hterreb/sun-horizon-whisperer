@@ -9,7 +9,7 @@ import WebKit
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     // The host of the Play app (~/sun-chaser-android/twa-manifest.json). Also in Info.plist
     // (WKAppBoundDomains).
-    static let appURL = URL(string: "https://sun-chaser.vercel.app/")!
+    static let appURL = URL(string: "https://sun.chaser.page/")!
 
     private let bridge = Bridge()
     private var webView: WKWebView!

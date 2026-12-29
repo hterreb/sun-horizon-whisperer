@@ -79,7 +79,7 @@
 	</array>
 	<key>WKAppBoundDomains</key>
 	<array>
-		<string>sun-chaser.vercel.app</string>
+		<string>sun.chaser.page</string>
 	</array>
 </dict>
 </plist>

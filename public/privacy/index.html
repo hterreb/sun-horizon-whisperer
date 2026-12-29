@@ -24,9 +24,9 @@
 <body>
 <main>
   <h1>Sun Chaser — Privacy Policy</h1>
-  <p class="muted">Last updated: 25 October 2026</p>
+  <p class="muted">Last updated: 29 December 2026</p>
 
-  <p>Sun Chaser is made by Lutz Berreth (contact: <a href="mailto:lutz.berreth@gmail.com">lutz.berreth@gmail.com</a>). This policy applies to the Sun Chaser app on Google Play and to the web app at <a href="https://sun-chaser.vercel.app">sun-chaser.vercel.app</a>.</p>
+  <p>Sun Chaser is made by Chaser Studios – Lutz Berreth (contact: <a href="mailto:hello@sun.chaser.page">hello@sun.chaser.page</a>). This policy applies to the Sun Chaser app on Google Play and to the web app at <a href="https://sun.chaser.page">sun.chaser.page</a>.</p>
   <p><strong>Summary:</strong> Sun Chaser has no accounts, no ads and no tracking. We do not sell data.</p>
 
   <h2>1. Location and the hosts the app contacts</h2>
@@ -41,7 +41,7 @@
     <li>Amazon Web Services (s3.amazonaws.com, Mapzen Terrain Tiles): the elevation tiles around you, for the line of sight to the horizon. A tile name is a map number. It shows your area to about 10 km (nearby tiles) and about 40 km (far tiles). Once per place and eye height, then from the cache.</li>
     <li><a href="https://planetarycomputer.microsoft.com">Microsoft Planetary Computer</a> (planetarycomputer.microsoft.com): a request for a read-only access token. It contains no place. For the trees on the horizon. The land-cover data itself (ESA WorldCover) comes from Microsoft Azure storage (ai4edataeuwest.blob.core.windows.net). The file name shows a square of 3 degrees (about 300 km). The parts of the file that the app reads show your area more closely, but not your exact position. Once per place, then from the cache.</li>
     <li><a href="https://celestrak.org">CelesTrak</a> (celestrak.org): a request for satellite orbit data. It contains no place. At most once a day, while "Satellite tracking" (on by default) or "ISS passes" (off by default) is on.</li>
-    <li>Our server (sun-chaser.vercel.app, hosted by <a href="https://vercel.com">Vercel</a>): the page files, and the two services below. Vercel keeps request logs for a short time. Our server does not store your place.
+    <li>Our server (sun.chaser.page, hosted by <a href="https://www.cloudflare.com">Cloudflare</a>): the page files, and the two services below. Cloudflare keeps request logs for a short time. Our server does not store your place.
       <ul>
         <li>/api/satellites: the satellites that are visible late at night. The request contains nothing from your device. Our server downloads the list from CelesTrak once a day.</li>
         <li>/api/planes: only when "Live planes" is on (off by default). The app sends your place, rounded to about 11 km, every 15 seconds while the app is open. Our server forwards it to <a href="https://adsb.lol">adsb.lol</a> (open flight data, licensed under the <a href="https://opendatacommons.org/licenses/odbl/">ODbL</a>). When you tap a plane, the app sends the plane's callsign and your rounded place to our server. Our server sends only the callsign on to adsb.lol (vrs-standing-data.adsb.lol), to get the route.</li>
@@ -86,7 +86,7 @@
   <p>We process data to provide the app's functions (Art. 6(1)(b) GDPR) and to find and fix errors (legitimate interest, Art. 6(1)(f) GDPR). Sentry deletes error reports after at most 90 days. We do not create user profiles.</p>
 
   <h2>8. Your rights</h2>
-  <p>Under the GDPR you have the right to access, correction, deletion, restriction and objection, and the right to complain to a data protection authority. Contact: <a href="mailto:lutz.berreth@gmail.com">lutz.berreth@gmail.com</a></p>
+  <p>Under the GDPR you have the right to access, correction, deletion, restriction and objection, and the right to complain to a data protection authority. Contact: <a href="mailto:hello@sun.chaser.page">hello@sun.chaser.page</a></p>
 
   <h2>9. Children</h2>
   <p>Sun Chaser is not directed at children under 13.</p>

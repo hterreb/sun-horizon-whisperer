@@ -1,7 +1,7 @@
 # Sun Chaser for iOS
 
 > summary: The native iOS app (ROADMAP item 182). A WKWebView shell that shows the live PWA
-> (`https://sun-chaser.vercel.app/`), as the Android TWA does (item 16). A web deploy updates
+> (`https://sun.chaser.page/`), as the Android TWA does (item 16). A web deploy updates
 > the app with no App Store release. Native bridges give location, compass, reminders that
 > come also when the app is closed, background radio and a screen that stays on. This file
 > covers build, run, the PWA → iOS mapping and the App Store release.
@@ -15,7 +15,7 @@
 - Simulator runtimes: Xcode 27 has no Simulator.app (DeviceHub has no window). iOS 27.1 runs only the iPhone Duo; the other iPhones and iPads need iOS 27.0 (`xcodebuild -downloadPlatform iOS -buildVersion 24A434`).
 - Page checks: `ios_webkit_debug_proxy -s unix:$(xcrun simctl getenv <udid> RWI_LISTEN_SOCKET)` gives the page's Web Inspector protocol on `localhost:9222`. Taps on system prompts: `axe touch -x <x> -y <y> --down --up --delay 0.3 --udid <udid>` (AXe; `axe tap` does not close them).
 - Unit tests (StoreKit): `xcodebuild test -project ios/SunChaser.xcodeproj -scheme SunChaser -destination 'id=<udid>' -parallel-testing-enabled NO` (clones of the simulator hang on a loaded Mac; Xcode 27.1 can hang after `Executed`). To try a purchase from Xcode: Product → Scheme → Edit Scheme → Run → Options → StoreKit Configuration → `SunChaser.storekit`.
-- Debug builds are inspectable: Safari → Develop → the simulator or phone → `sun-chaser.vercel.app`.
+- Debug builds are inspectable: Safari → Develop → the simulator or phone → `sun.chaser.page`.
 - Bundle ID `page.chaser.sun` (as the Play app). Version `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in the target's build settings.
 
 ## Files
@@ -60,7 +60,7 @@ Change both with the move to Cloudflare (item 16), together with the TWA host.
 ## App Store release
 
 1. **Apple Developer Program** (99 USD per year), as an organization with the D-U-N-S number of the Play account (317376308), so the store shows the brand, not a private name.
-2. **App Store Connect:** a new app, bundle ID `page.chaser.sun`, primary language English, category Weather (second: Navigation). Privacy policy URL `https://sun-chaser.vercel.app/privacy`.
+2. **App Store Connect:** a new app, bundle ID `page.chaser.sun`, primary language English, category Weather (second: Navigation). Privacy policy URL `https://sun.chaser.page/privacy`.
 3. **App Privacy** (the labels): the same as `PrivacyInfo.xcprivacy`. Data not linked to the user, no tracking: Coarse Location, Crash Data, Other Diagnostic Data, Customer Support. All for App Functionality.
 4. **Signing:** set the team in the target, then Product → Archive → Distribute App → App Store Connect.
 5. **Screenshots:** `store/screenshots-ios/`: iPhone 6.9" (1320 × 2868) and iPad 13" (2064 × 2752), from the simulator with a 9:41 status bar (`xcrun simctl status_bar <udid> override --time 9:41 …`).

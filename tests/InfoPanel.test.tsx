@@ -1429,7 +1429,7 @@ describe('InfoPanel: line of sight as an icon at the sun and moon rows (ROADMAP 
       // Item 175: the providers that get a request but give no data.
       expect(href('Microsoft Planetary Computer')).toBe('https://planetarycomputer.microsoft.com/');
       expect(href('Sentry')).toBe('https://sentry.io/');
-      expect(href('Vercel')).toBe('https://vercel.com/');
+      expect(href('Cloudflare')).toBe('https://www.cloudflare.com/');
       expect(dialog).toHaveTextContent('Radio:FluxFM Chillhop');
       // The panel's backdrop blur would hold a fixed overlay: the dialog is a child of <body>.
       expect(dialog.closest('[data-share-hide]')).toBeNull();
