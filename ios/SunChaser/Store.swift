@@ -4,14 +4,14 @@ import UIKit
 // Premium through the App Store (guideline 3.1.1, ROADMAP items 45 and 182). The page's
 // usePremium speaks the Digital Goods API and Payment Request of the Play app; the page
 // script (Bridge.swift) maps them to these calls. The App Store product ID is the bundle ID
-// plus the Play SKU: `premium` → `com.ainabler.sunchaser.premium` (non-consumable).
+// plus the Play SKU: `premium` → `page.chaser.sun.premium` (non-consumable).
 enum Store {
     enum Failure: LocalizedError {
         case unknownProduct, unverified
         var errorDescription: String? { self == .unknownProduct ? "Unknown product" : "Unverified purchase" }
     }
 
-    static func productID(sku: String) -> String { "\(Bundle.main.bundleIdentifier ?? "com.ainabler.sunchaser").\(sku)" }
+    static func productID(sku: String) -> String { "\(Bundle.main.bundleIdentifier ?? "page.chaser.sun").\(sku)" }
     static func sku(productID: String) -> String { productID.components(separatedBy: ".").last ?? productID }
 
     // Digital Goods getDetails: [{ itemId, title, price: { currency, value } }].

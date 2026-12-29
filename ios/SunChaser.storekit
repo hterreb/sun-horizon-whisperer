@@ -23,7 +23,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "com.ainabler.sunchaser.premium",
+      "productID": "page.chaser.sun.premium",
       "referenceName": "Premium",
       "type": "NonConsumable"
     }
