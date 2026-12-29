@@ -9,6 +9,8 @@ import { handleSatellitesRequest } from '../src/utils/satelliteFeed';
 // ponytail: inline types, add @cloudflare/workers-types when the Worker needs more bindings.
 interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
+  // The adsb.lol API key, a Worker secret (dashboard: Settings → Variables and Secrets).
+  ADSB_LOL_KEY?: string;
 }
 interface Context {
   waitUntil: (promise: Promise<unknown>) => void;
@@ -16,11 +18,12 @@ interface Context {
 
 // adsb.lol allows each IP address 500 requests a day. A Worker's requests leave from IP addresses
 // that Cloudflare shares with other customers, so most of them fail (8 of 10 on 2026-12-29).
-// Then the old host's Vercel function asks adsb.lol from its own IP address.
-// ponytail: Vercel stays for this until adsb.lol grants a key or an allowlist entry.
+// The API key (2026-12-29) counts them against the key. When adsb.lol still refuses (the key's
+// quota is used up), the old host's Vercel function asks adsb.lol from its own IP address.
+// ponytail: Vercel stays as this fallback until the key's quota is known to be enough.
 const PLANES_FALLBACK = 'https://sun-chaser.vercel.app/api/planes';
-const planes = async (request: Request): Promise<Response> => {
-  const answer = await handlePlanesRequest(request);
+const planes = async (request: Request, env: Env): Promise<Response> => {
+  const answer = await handlePlanesRequest(request, fetch, UPSTREAM_TIMEOUT_MS, env.ADSB_LOL_KEY);
   if (answer.status !== 502) return answer;
   try {
     const fallback = await fetch(PLANES_FALLBACK + new URL(request.url).search, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
@@ -37,7 +40,7 @@ const planes = async (request: Request): Promise<Response> => {
   }
 };
 
-const handlers: Record<string, (request: Request) => Promise<Response>> = {
+const handlers: Record<string, (request: Request, env: Env) => Promise<Response>> = {
   '/api/planes': planes,
   '/api/satellites': (request) => handleSatellitesRequest(request),
 };
@@ -82,6 +85,6 @@ const cached = async (request: Request, ctx: Context, handler: (request: Request
 export default {
   fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const handler = handlers[new URL(request.url).pathname];
-    return handler ? cached(request, ctx, handler) : env.ASSETS.fetch(request);
+    return handler ? cached(request, ctx, (r) => handler(r, env)) : env.ASSETS.fetch(request);
   },
 };
