@@ -2,7 +2,7 @@
   "buildCommand": "npm run build && cp scripts/retire-sw.js dist/sw.js",
   "redirects": [
     {
-      "source": "/((?!sw\\.js).*)",
+      "source": "/((?!sw\\.js|api/).*)",
       "has": [{ "type": "host", "value": "sun-chaser.vercel.app" }],
       "destination": "https://sun.chaser.page/$1",
       "permanent": true
