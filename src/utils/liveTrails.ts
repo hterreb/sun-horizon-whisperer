@@ -3,14 +3,14 @@
 // history per plane in sky points (azimuth, elevation, time), and its segments on the screen
 // with an opacity and a width by age. No React, no DOM.
 
-import { MAX_COMPASS_PLANES } from './liveRadar';
+import { LIVE_POLL_MS, MAX_COMPASS_PLANES } from './liveRadar';
 import { getTrailOpacity } from './planes';
 
 // A trail is never longer than this (s), whatever the forecast: also the persistent one, which
 // lasts 10-15 min in the decorative scene.
 export const MAX_TRAIL_SEC = 600;
 // A point every 5 s, plus the live head. With reduced motion, only the feed's points (one with
-// each answer, every 15 s): 0 = a point at each update.
+// each answer, every 30 s): 0 = a point at each update.
 export const TRAIL_POINT_MS = 5_000;
 export const REDUCED_TRAIL_POINT_MS = 0;
 // At most this many points per plane (600 s at one every 5 s), and at most this many trails,
@@ -18,12 +18,13 @@ export const REDUCED_TRAIL_POINT_MS = 0;
 export const MAX_TRAIL_POINTS = 120;
 export const MAX_TRAILS = MAX_COMPASS_PLANES;
 // A plane that shows again after this long starts a new trail (also after the page was hidden).
-export const TRAIL_GAP_MS = 30_000;
+// Two polls: with reduced motion the updates come only with the answers.
+export const TRAIL_GAP_MS = 2 * LIVE_POLL_MS;
 // The fade in steps over the life: the segments of one step are drawn as one path.
 export const TRAIL_FADE_STEPS = 20;
 // The head follows the plane's tail when the body turns or rolls (item 143: a 2 s glide) at
 // most this fast, so it lags a little but never jumps. Reduced motion has no glide: its updates
-// are 15 s apart, so the head takes the new place at once.
+// are 30 s apart, so the head takes the new place at once.
 export const TAIL_SHIFT_PX_S = 4;
 
 // A point of the trail: where the plane was in the sky, when, and where its tail was on the

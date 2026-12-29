@@ -11,7 +11,7 @@ export const ADSB_LOL_POINT = 'https://api.adsb.lol/v2/point';
 export const UPSTREAM_USER_AGENT = 'SunChaser/2.0 (+https://sun.chaser.page/privacy)';
 export const RADAR_RADIUS_NM = 54;
 export const UPSTREAM_TIMEOUT_MS = 6000;
-// The edge cache holds one answer per 0.1° cell for 15 s (one poll), and may serve it 15 s
+// The edge cache holds one answer per 0.1° cell for 15 s, and may serve it 15 s
 // more while it fetches a new one. The client dead-reckons from the data's own time (`now`),
 // so a stale answer still lands in the right place.
 export const PLANES_CACHE_CONTROL = 'public, max-age=0, s-maxage=15, stale-while-revalidate=15';

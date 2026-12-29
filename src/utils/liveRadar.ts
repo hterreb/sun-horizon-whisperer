@@ -6,7 +6,9 @@ import { elevationAngleDeg, horizonAngleAt, type HorizonProfile } from './horizo
 import { roundPlace, type LiveAircraft } from './planeFeed';
 import { type ContrailKind } from './planes';
 
-export const LIVE_POLL_MS = 15_000;
+// One request every 30 s: adsb.lol counts requests per IP address or key, and the planes fly on
+// between two answers by dead reckoning (item 16, 2026-12-29: was 15 s).
+export const LIVE_POLL_MS = 30_000;
 // A poll moves each plane toward its place this far ahead, so it keeps moving until the next
 // answer comes, also when that answer is a few seconds late.
 export const LIVE_LEAD_SEC = 20;

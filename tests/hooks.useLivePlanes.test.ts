@@ -2,7 +2,7 @@ import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useLivePlanes } from '../src/hooks/useLivePlanes';
 
-// ROADMAP item 96: one request every 15 s, only while the switch is on and the page is visible.
+// ROADMAP item 96: one request every 30 s, only while the switch is on and the page is visible.
 describe('useLivePlanes', () => {
   let visibility: DocumentVisibilityState = 'visible';
   const fetchMock = vi.fn();
@@ -21,12 +21,14 @@ describe('useLivePlanes', () => {
   });
   const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
-  it('asks the proxy at once and every 15 s, with the place rounded to 0.1°', async () => {
+  it('asks the proxy at once and every 30 s, with the place rounded to 0.1°', async () => {
     const { result } = renderHook(() => useLivePlanes(true, 47.78123, 9.61234));
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/planes?lat=47.8&lon=9.6');
     expect(result.current.state?.feed).toEqual({ now: 5, aircraft: [] });
+    act(() => { vi.advanceTimersByTime(15_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     act(() => { vi.advanceTimersByTime(15_000); });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -51,11 +53,11 @@ describe('useLivePlanes', () => {
     await flush();
     expect(result.current.state).not.toBeNull();
     fetchMock.mockImplementation(async () => new Response('', { status: 502 }));
-    for (let i = 0; i < 3; i++) {
-      act(() => { vi.advanceTimersByTime(15_000); });
+    for (let i = 0; i < 2; i++) {
+      act(() => { vi.advanceTimersByTime(30_000); });
       await flush();
     }
-    expect(result.current.state).not.toBeNull(); // 45 s old
+    expect(result.current.state).not.toBeNull(); // 60 s old
     act(() => { vi.advanceTimersByTime(30_000); });
     await flush();
     expect(result.current.state).toBeNull();
@@ -86,7 +88,7 @@ describe('useLivePlanes', () => {
       expect(result.current.status).toBe('error');
       expect(result.current.state).toBeNull();
       fetchMock.mockImplementation(async () => new Response(JSON.stringify({ now: 5, aircraft: [] }), { status: 200 }));
-      act(() => { vi.advanceTimersByTime(15_000); });
+      act(() => { vi.advanceTimersByTime(30_000); });
       await flush();
       expect(result.current.status).toBe('ok');
       unmount();
@@ -118,7 +120,7 @@ describe('useLivePlanes', () => {
       signals.push(init.signal!);
       return new Promise<Response>(resolve => { answer = resolve; });
     });
-    act(() => { vi.advanceTimersByTime(15_000); });
+    act(() => { vi.advanceTimersByTime(30_000); });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     act(() => { result.current.refresh(); });
     expect(fetchMock).toHaveBeenCalledTimes(3);
