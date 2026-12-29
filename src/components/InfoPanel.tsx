@@ -1,7 +1,7 @@
 import { TAP_TARGET } from '@/utils/glassChrome';
 import React, { lazy, useState, useEffect, useRef, useCallback } from 'react';
 import LazyPart from './LazyPart';
-import { Clock, Sunrise, Sunset, MapPin, ChevronDown, ChevronUp, Cloud, Cloudy, CloudRain, CloudSnow, CloudSun, CloudFog, CloudDrizzle, CloudHail, Sun, CloudLightning, Wind, Moon, RefreshCw, Thermometer, MessageSquare, Mountain, Rewind, FastForward, Bell, BellRing, AlarmClock, AlarmClockCheck, Satellite, Award, Database, CircleAlert } from 'lucide-react';
+import { Clock, Sunrise, Sunset, MapPin, ChevronDown, ChevronUp, Cloud, Cloudy, CloudRain, CloudSnow, CloudSun, CloudFog, CloudDrizzle, CloudHail, Sun, CloudLightning, Wind, Moon, RefreshCw, Thermometer, MessageSquare, Mountain, Rewind, FastForward, Bell, BellRing, AlarmClock, AlarmClockCheck, Satellite, Award, Database, CircleAlert, ShieldCheck } from 'lucide-react';
 import { isFeedbackAvailable, openFeedbackForm } from '@/utils/feedback';
 // The dialogs, the line of sight details and the place search load when they open (ROADMAP item 174).
 const DataSourcesDialog = lazy(() => import('./DataSourcesDialog'));
@@ -9,6 +9,8 @@ import { ScrollArea } from './ui/scroll-area';
 import { Switch } from './ui/switch';
 import { Button } from './ui/button';
 const LineOfSightDetails = lazy(() => import('./LineOfSightDetails'));
+// Item 186: the body of the Daylight card loads when the card opens.
+const DaylightDetails = lazy(() => import('./DaylightDetails'));
 import PremiumBadge from './PremiumBadge';
 import { usePremiumGate } from '@/hooks/usePremium';
 import { ALWAYS_SHOWN, type IdleHide } from '@/hooks/useIdleHide';
@@ -39,6 +41,7 @@ import { fromDateTimeLocalValue, getTimeTravelRange, toDateTimeLocalValue } from
 import { placeClockDifferenceMinutes } from '@/utils/timeZone';
 import { formatTemperature, type TemperatureUnit } from '@/utils/temperatureUnit';
 import { SUNSET_REMINDER_MIN } from '@/utils/sunsetReminder';
+import { getNativeReminders } from '@/hooks/useSunsetReminder';
 import { PASS_REMINDER_MIN } from '@/utils/satelliteUtils';
 import { type LiveStatus } from '@/utils/liveRadar';
 import { type SatelliteStatus } from '@/hooks/useSatelliteTracking';
@@ -51,10 +54,12 @@ import { isEmptySkyTap } from '@/utils/sceneTap';
 
 // Direction D "Polished Classic" (ROADMAP items 7 & 15): shared classes so every
 // row/section/focus ring in the panel reads as one system. ROW, ICON_TOGGLE and
-// FOCUS_RING are exported for LineOfSightDetails.tsx (ROADMAP item 30), the one
-// sibling component that reuses them; SECTION_HEADING stays file-local - see
+// FOCUS_RING are exported for LineOfSightDetails.tsx (ROADMAP item 30) and
+// DaylightDetails.tsx (item 186), the sibling components that reuse them; SECTION_HEADING stays file-local - see
 // glassChrome.ts for the one style helper shared more broadly, and its test.
 export const ROW = 'flex justify-between items-center gap-2 border-t border-[hsl(var(--panel-border)/0.12)] pt-1';
+// Same page as the link in the Data sources dialog (item 175).
+const PRIVACY_URL = '/privacy/';
 const SECTION_HEADING = 'text-title font-bold flex items-center';
 // Item 176: a tap focused the twilight label (open), the touch's mouse events opened it again,
 // and the click then closed it: a tap showed nothing. Only a mouse hovers, and only a keyboard
@@ -219,6 +224,9 @@ interface InfoPanelProps {
   onSatelliteRefresh?: () => void;
   // Collection badges (ROADMAP item 112): the row button that opens the collection.
   onCollectionOpen?: () => void;
+  // Horizon calendar (ROADMAP item 186, Y4): the switch in the Daylight card.
+  isHorizonCalendarOn?: boolean;
+  onHorizonCalendarToggle?: (on: boolean) => void;
   // National days (utils/nationalDays): the place's country code from the reverse-geocode
   // answer below (cached, item 130), the device time zone's country when the call fails, or
   // null (a searched place: SunTracker keeps its own code; no code). Keep it stable (a state
@@ -281,6 +289,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   satelliteStatus = null,
   onSatelliteRefresh,
   onCollectionOpen,
+  isHorizonCalendarOn = false,
+  onHorizonCalendarToggle = () => {},
   onCountryChange,
 }) => {
   const { t, language, setLanguage, timeZone } = useLanguage();
@@ -322,6 +332,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   // Golden & Blue Hour (ROADMAP item 24): collapsed by default, and not part of the
   // time-of-day auto-collapse effect below - it stays as the user left it.
   const [isGoldenBlueCollapsed, setIsGoldenBlueCollapsed] = useState(true);
+  // Daylight (ROADMAP item 186): closed at the start, like Golden & Blue Hour.
+  const [isDaylightCollapsed, setIsDaylightCollapsed] = useState(true);
   // Data sources dialog (ROADMAP item 153). A stable close: the panel renders each second.
   const [isDataSourcesOpen, setIsDataSourcesOpen] = useState(false);
   const closeDataSources = useCallback(() => setIsDataSourcesOpen(false), []);
@@ -1016,8 +1028,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     type="button"
                     onClick={onSunsetReminderToggle}
                     className={`${INLINE_ICON_TOGGLE} ml-[26px] ${isSunsetReminderOn ? 'bg-white/20' : ''}`}
-                    aria-label={t('reminder.toggle', { minutes: SUNSET_REMINDER_MIN })}
-                    title={t('reminder.toggle', { minutes: SUNSET_REMINDER_MIN })}
+                    aria-label={t(getNativeReminders() ? 'reminder.toggleClosed' : 'reminder.toggle', { minutes: SUNSET_REMINDER_MIN })}
+                    title={t(getNativeReminders() ? 'reminder.toggleClosed' : 'reminder.toggle', { minutes: SUNSET_REMINDER_MIN })}
                     aria-pressed={isSunsetReminderOn}
                   >
                     {isSunsetReminderOn ? <AlarmClockCheck size={14} /> : <AlarmClock size={14} />}
@@ -1252,6 +1264,35 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             </div>
           </div>
 
+          {/* Daylight (ROADMAP item 186): today's daylight, the next turning point, the horizon
+              calendar switch and the polar countdown. The body loads when the card opens. */}
+          <div className={cardSection(isDaylightCollapsed)}>
+            <div className={cardHeaderRow(isDaylightCollapsed)}>
+              <h3 className={cardTitle(isDaylightCollapsed)}>{t('daylight.title')}</h3>
+              <button
+                onClick={() => setIsDaylightCollapsed(!isDaylightCollapsed)}
+                className={SECTION_TOGGLE}
+                aria-label={isDaylightCollapsed ? t('daylight.expand') : t('daylight.collapse')}
+                aria-expanded={!isDaylightCollapsed}
+              >
+                {isDaylightCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              </button>
+            </div>
+            {!isDaylightCollapsed && (
+              <LazyPart>
+                <DaylightDetails
+                  now={currentTime}
+                  latitude={location.latitude}
+                  longitude={location.longitude}
+                  horizonProfile={horizonProfile}
+                  placeName={hasPlaceName ? locationName : null}
+                  isHorizonCalendarOn={isHorizonCalendarOn}
+                  onHorizonCalendarToggle={onHorizonCalendarToggle}
+                />
+              </LazyPart>
+            )}
+          </div>
+
           {/* Upcoming twilight times - collapsible */}
           <div className={cardSection(isTwilightCollapsed)}>
             <div className={cardHeaderRow(isTwilightCollapsed)}>
@@ -1468,7 +1509,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     onClick={() => requirePremium(onIssReminderToggle)}
                     className={`${INLINE_ICON_TOGGLE} relative ml-auto mr-1.5 ${isIssReminderOn ? 'bg-white/20' : ''}`}
                     aria-label={t('issReminder.label')}
-                    title={t('issReminder.toggle', { minutes: PASS_REMINDER_MIN })}
+                    title={t(getNativeReminders() ? 'issReminder.toggleClosed' : 'issReminder.toggle', { minutes: PASS_REMINDER_MIN })}
                     aria-pressed={isIssReminderOn}
                   >
                     <Satellite size={14} />
@@ -1554,8 +1595,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             </div>
           )}
 
-          {/* Data sources and the privacy page (ROADMAP item 153) */}
-          <div className="mt-6 pt-4 border-t border-white/20">
+          {/* Data sources and the privacy page (ROADMAP items 153 and 175) */}
+          <div className="mt-6 pt-4 border-t border-white/20 flex flex-wrap items-center gap-x-6">
             <button
               onClick={() => setIsDataSourcesOpen(true)}
               className={`flex items-center gap-2 text-caption opacity-80 hover:opacity-100 transition-opacity rounded ${TAP_TARGET} ${FOCUS_RING}`}
@@ -1564,6 +1605,15 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
               <Database size={14} />
               {t('dataSources.title')}
             </button>
+            <a
+              href={PRIVACY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex items-center gap-2 text-caption opacity-80 hover:opacity-100 transition-opacity rounded ${TAP_TARGET} ${FOCUS_RING}`}
+            >
+              <ShieldCheck size={14} />
+              {t('dataSources.privacy')}
+            </a>
             {isDataSourcesOpen && <LazyPart><DataSourcesDialog onClose={closeDataSources} /></LazyPart>}
           </div>
             </div>

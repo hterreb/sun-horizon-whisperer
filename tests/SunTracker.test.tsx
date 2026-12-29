@@ -7,6 +7,7 @@ import { TAP_READY_MS } from '../src/hooks/useIdleHide';
 import { DOUBLE_TAP_MS } from '../src/hooks/useDoubleTap';
 import { SUN_TAP_GAP_MS } from '../src/utils/hiddenEggs';
 import { loadManualLocation, saveManualLocation } from '../src/utils/manualLocation';
+import { buildShareLink } from '../src/utils/shareLink';
 import { getSunPosition, getSunTimes } from '../src/utils/sunUtils';
 import { getTerrainSunTimes, type HorizonProfile } from '../src/utils/horizonUtils';
 import { isPlaneWeather } from '../src/utils/planes';
@@ -884,6 +885,25 @@ describe('SunTracker', () => {
       await waitFor(() => expect(screen.getByTestId('sun-visualization')).toBeInTheDocument());
       expect(getCurrentPosition).not.toHaveBeenCalled();
       expect(document.body.textContent).toContain('48.8566');
+    });
+
+    it('a shared card link shows its place, zone and moment for this visit, and does not save them (item 188)', async () => {
+      saveManualLocation(48.8566, 2.3522);
+      const getCurrentPosition = vi.fn();
+      vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } });
+      const moment = new Date(Date.now() - 3 * 3_600_000);
+      window.history.pushState({}, '', `/?keep=1&${new URL(buildShareLink(35.68, 139.69, 'Asia/Tokyo', moment)).search.slice(1)}`);
+
+      render(<SunTracker />);
+
+      await waitFor(() => expect(screen.getByTestId('sun-visualization')).toBeInTheDocument());
+      expect(document.body.textContent).toContain('35.6800');
+      const tokyo = moment.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Tokyo' });
+      await waitFor(() => expect(screen.getByTitle('Set date and time').textContent).toContain(tokyo));
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+      expect(loadManualLocation()).toEqual({ latitude: 48.8566, longitude: 2.3522 });
+      expect(window.location.search).toBe('?keep=1');
+      window.history.pushState({}, '', '/');
     });
 
     it('persists a location entered via the manual form to localStorage', async () => {
@@ -2452,8 +2472,9 @@ describe('SunTracker', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
       expect(forecastUrls()).toHaveLength(5);
       expect(weatherToasts()).toHaveLength(2);
-    // 40 min of 1 s clock ticks with the whole SunTracker: about 5 s on a laptop under load.
-    }, 30_000);
+    // 40 min of 1 s clock ticks with the whole SunTracker: about 15 s on a laptop, over 30 s
+    // when the machine is loaded.
+    }, 60_000);
 
     it('drops the previous place\'s weather when it arrives after the new place\'s weather', async () => {
       let answerRavensburg: (response: unknown) => void = () => {};

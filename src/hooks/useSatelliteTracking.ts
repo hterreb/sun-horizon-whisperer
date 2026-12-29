@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNextSatelliteTry, loadSatelliteData, type GpRecord } from '@/utils/satelliteData';
+import { captureMessage } from '@/utils/monitoring';
 import {
   CANDIDATE_STEP_MS,
   ISS_NORAD_ID,
@@ -8,6 +9,7 @@ import {
   getCandidateSatellites,
   getPassReminderKey,
   getPassReminderText,
+  getPassReminderTime,
   getSkySatellites,
   isNearEpoch,
   isPassReminderDue,
@@ -17,7 +19,7 @@ import {
   type SkySatellite,
   type TrackedSatellite,
 } from '@/utils/satelliteUtils';
-import { showReminderNotification } from '@/hooks/useSunsetReminder';
+import { getNativeReminders, showReminderNotification } from '@/hooks/useSunsetReminder';
 import { type Language } from '@/utils/language';
 
 // The cache (satelliteData) decides when a fetch is due; the app asks it once an hour.
@@ -59,6 +61,10 @@ export interface SatelliteTracking {
   // to load again).
   nextTryAt: number | null;
 }
+
+// Item 183: CelesTrak asks that an error answer goes to a person: the app reports it to Sentry.
+const reportCelestrak = (problem: string): void => captureMessage(`CelesTrak: ${problem}`, 'warning');
+const loadData = () => loadSatelliteData(Date.now(), fetch, reportCelestrak);
 
 // satellite.js in its own chunk, only when the tracking is on; null when it does not load.
 const importSatelliteLib = (): Promise<SatelliteLib | null> =>
@@ -119,7 +125,7 @@ export const useSatelliteTracking = (
     if (!enabled) return;
     let cancelled = false;
     const load = () => {
-      loadSatelliteData().then((data) => !cancelled && takeData(data));
+      loadData().then((data) => !cancelled && takeData(data));
     };
     load();
     const timer = setInterval(load, DATA_CHECK_MS);
@@ -149,7 +155,7 @@ export const useSatelliteTracking = (
         setLibFailed(!module);
       })
       : Promise.resolve();
-    const dataTry = loadSatelliteData().then(takeData);
+    const dataTry = loadData().then(takeData);
     void Promise.all([libTry, dataTry]).finally(() => setRefreshing(false));
   }, [libFailed, takeData]);
 
@@ -196,6 +202,13 @@ export const useSatellitePassReminder = (pass: SatellitePass | null, active: boo
   const shownKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!active || !pass) return;
+    // The iOS app schedules the reminder with the system (item 182, see getNativeReminders).
+    const native = getNativeReminders();
+    const reminderMs = getPassReminderTime(pass).getTime();
+    if (native && !pass.inProgress && reminderMs > Date.now()) {
+      native.schedule('satellite-pass', reminderMs, getPassReminderText(pass, language, timeZone));
+      return () => native.cancel('satellite-pass');
+    }
     const check = () => {
       if (!isPassReminderDue(new Date(), pass, shownKeyRef.current)) return;
       shownKeyRef.current = getPassReminderKey(pass);

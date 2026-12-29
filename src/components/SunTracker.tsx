@@ -61,11 +61,12 @@ import { useHorizonProfile } from '@/hooks/useHorizonProfile';
 import { useTreeCover } from '@/hooks/useTreeCover';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useSunsetCountdown, primeCountdownAudio } from '@/hooks/useSunsetCountdown';
-import { useSunsetReminder, requestReminderPermission, getNotificationPermission } from '@/hooks/useSunsetReminder';
+import { useSunsetReminder, requestReminderPermission, getNotificationPermission, getNativeReminders } from '@/hooks/useSunsetReminder';
 import { SUNSET_REMINDER_MIN } from '@/utils/sunsetReminder';
 import { getSatellitesTag, useSatelliteTracking, useSatellitePassReminder } from '@/hooks/useSatelliteTracking';
 import { PASS_REMINDER_MIN, getSatelliteCard } from '@/utils/satelliteUtils';
 import { loadManualLocation, saveManualLocation, clearManualLocation } from '../utils/manualLocation';
+import { parseShareLink, withoutShareParams } from '../utils/shareLink';
 import { formatGeocodeResultLabel, searchPlaces } from '../utils/geocodeUtils';
 import {
   hasSeenCompassCalibrationHint,
@@ -84,6 +85,7 @@ import {
 } from '@/utils/collection';
 import { watchSunEvent, NO_SUN_EVENT_WATCH, getCountdownTarget } from '../utils/sunEvents';
 import { getCalendarEvent, isLongestNight, isMidwinterForced, isSantaTime } from '@/utils/calendarEvents';
+import { addTurningPointDay, isFullCircle, loadHorizonCalendar, loadTurningPointDays, saveHorizonCalendar, saveTurningPointDays } from '@/utils/turningPoints';
 import { getNationalDay, parseCountryOverride, parseNationalEggOverride } from '@/utils/nationalDays';
 import { badgeForNationalDay } from '@/utils/collection';
 import { BuntingContext, type Bunting } from '@/hooks/useBunting';
@@ -174,12 +176,16 @@ const NEW_YEAR_TAP_MS = 15_000;
 const WEATHER_RETRY_MS = [60_000, 120_000, 300_000];
 
 const SunTracker: React.FC = () => {
-  const [date, setDate] = useState<Date>(new Date());
+  // Item 188: the link of a shared card. Its place shows for this visit and is not saved,
+  // so the recipient's own place comes back on the next start; its moment is a time preview.
+  const [sharedView] = useState(() => parseShareLink(window.location.search));
+  const [sharedOffsetMs] = useState(() => (sharedView?.time ? clampTimeOffset(sharedView.time.getTime() - Date.now(), new Date()) : 0));
+  const [date, setDate] = useState<Date>(() => new Date(Date.now() + sharedOffsetMs));
   // A manually chosen location (set via InfoPanel's "Change location" form) takes
   // priority over both geolocation and the New York fallback; reading localStorage
   // here (rather than in an effect) means it's available from the very first render.
   const [location, setLocation] = useState<LocationData>(() => {
-    const manual = loadManualLocation();
+    const manual = sharedView ?? loadManualLocation();
     if (manual) {
       return { latitude: manual.latitude, longitude: manual.longitude, loaded: true };
     }
@@ -191,29 +197,29 @@ const SunTracker: React.FC = () => {
   // Item 170: why the startup request gave no position; the loading screen then asks for a place.
   const [locationProblem, setLocationProblem] = useState<LocationProblem>(null);
   // Item 170: the place was set by hand (search or typed coordinates), not by geolocation.
-  const [isManualLocation, setIsManualLocation] = useState(() => loadManualLocation() !== null);
+  const [isManualLocation, setIsManualLocation] = useState(() => sharedView !== null || loadManualLocation() !== null);
   // The place name chosen via search (ROADMAP item 12); takes priority over the
   // reverse-geocode guess InfoPanel would otherwise compute for the same coordinates.
   // Cleared whenever the location changes without a name (typed lat/lon, geolocation).
   const [manualPlaceName, setManualPlaceName] = useState<string | null>(
-    () => loadManualLocation()?.name ?? null
+    () => (sharedView ? null : loadManualLocation()?.name ?? null)
   );
   // Item 130: the searched place's country code (Open-Meteo), for the national days. InfoPanel
   // makes no reverse-geocode call for a searched place, so it passes no country for it.
   const [manualCountry, setManualCountry] = useState<string | null>(
-    () => loadManualLocation()?.countryCode ?? null
+    () => (sharedView ? null : loadManualLocation()?.countryCode ?? null)
   );
   // Item 169: the searched place's time zone (Open-Meteo). Clock times use it; a located
   // position or a place with no known zone uses the device's zone (undefined).
   const [manualTimeZone, setManualTimeZone] = useState<string | null>(
-    () => loadManualLocation()?.timeZone ?? null
+    () => (sharedView ? sharedView.timeZone ?? null : loadManualLocation()?.timeZone ?? null)
   );
   const placeTimeZone = isManualLocation ? manualTimeZone ?? undefined : undefined;
   // Time travel (ROADMAP item 44): the one time source. `date` is always
   // `Date.now() + timeOffsetMs`; 0 is live. Play moves the offset (-1 back, 1 forward).
-  const [timeOffsetMs, setTimeOffsetMs] = useState(0);
+  const [timeOffsetMs, setTimeOffsetMs] = useState(sharedOffsetMs);
   const [playDirection, setPlayDirection] = useState<-1 | 0 | 1>(0);
-  const timeOffsetRef = React.useRef(0);
+  const timeOffsetRef = React.useRef(sharedOffsetMs);
   // A preview (any other time than now) is active. The weather follows the hourly
   // forecast (item 86); the sunset score and the spawns stay live; the fireworks (item 41)
   // and the countdown (item 43) run only when this is false.
@@ -250,10 +256,15 @@ const SunTracker: React.FC = () => {
   // Item 176: a searched place's name follows a language switch ("Reykjavik, Capital Region,
   // Iceland" stayed English in German). One search in the new language; the result at the
   // same place (within about 5 km) gives the name. The place itself does not change.
+  // Set once the user picks a location, so a late answer to the startup geolocation
+  // request (or its timeout) can't replace that choice.
+  const locationChosenRef = React.useRef(false);
   const nameLanguageRef = React.useRef(language);
   useEffect(() => {
     if (nameLanguageRef.current === language) return;
     nameLanguageRef.current = language;
+    // Item 188: the saved place is not the one on screen while a shared place shows.
+    if (sharedView && !locationChosenRef.current) return;
     const manual = loadManualLocation();
     if (!manual?.name) return;
     const controller = new AbortController();
@@ -267,7 +278,7 @@ const SunTracker: React.FC = () => {
       })
       .catch(() => { /* offline or aborted: the name stays as it was */ });
     return () => controller.abort();
-  }, [language]);
+  }, [language, sharedView]);
   const languageContext = useMemo(() => ({ language, setLanguage, t, timeZone: placeTimeZone }), [language, setLanguage, t, placeTimeZone]);
   // Premium (ROADMAP item 14): given to the components below through PremiumContext.
   // Line of sight is off while Premium is locked.
@@ -290,6 +301,13 @@ const SunTracker: React.FC = () => {
     } catch (error) {
       console.error('Error saving live planes:', error);
     }
+  }, []);
+  // Horizon calendar (ROADMAP item 186, Y4): the switch in the Daylight card, off at the start;
+  // the choice is saved. Premium: while Premium is locked, the scene shows no marks.
+  const [isHorizonCalendarOn, setHorizonCalendarOn] = useState(loadHorizonCalendar);
+  const handleHorizonCalendarToggle = useCallback((on: boolean) => {
+    setHorizonCalendarOn(on);
+    saveHorizonCalendar(on);
   }, []);
   // Item 155: the number of live planes drawn, from LivePlanes.
   const [liveShown, setLiveShown] = useState(0);
@@ -333,9 +351,6 @@ const SunTracker: React.FC = () => {
     const timeoutId = setTimeout(() => setReveal('done'), REVEAL_MS[reveal]);
     return () => clearTimeout(timeoutId);
   }, [reveal]);
-  // Set once the user picks a location, so a late answer to the startup geolocation
-  // request (or its timeout) can't replace that choice.
-  const locationChosenRef = React.useRef(false);
 
   // Keep the screen on in fullscreen, and always in the installed app (ROADMAP item 90):
   // the Play app is fullscreen through its display mode, where `isFullscreen` stays false.
@@ -528,6 +543,11 @@ const SunTracker: React.FC = () => {
     setDate(new Date(now.getTime() + offset));
   }, []);
 
+  // Item 188: the share params leave the address, so a reload shows the recipient's own place.
+  useEffect(() => {
+    if (sharedView) window.history.replaceState(window.history.state, '', withoutShareParams(window.location.href));
+  }, [sharedView]);
+
   // A second tap on the same direction pauses.
   const handleTimePlay = useCallback((direction: -1 | 1) => {
     setPlayDirection((current) => (current === direction ? 0 : direction));
@@ -647,7 +667,7 @@ const SunTracker: React.FC = () => {
     // Manual location and the no-geolocation-support fallback are already applied
     // via the lazy state initializer above; only geolocation itself needs an effect
     // (an actual async browser API call).
-    if (loadManualLocation()) return;
+    if (sharedView || loadManualLocation()) return;
 
     if (!navigator.geolocation) {
       toast({
@@ -968,6 +988,18 @@ const SunTracker: React.FC = () => {
     if (badge) collect(badge);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per clock tick
   }, [date]);
+  // "Full circle" (ROADMAP item 186, X2): the app open, live, on all four turning-point days
+  // within a year. Once a day it saves today when it is a turning point, then checks the four days.
+  const turningDayRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (isTimePreview || collectionPaused || turningDayRef.current === date.toDateString()) return;
+    turningDayRef.current = date.toDateString();
+    const saved = loadTurningPointDays();
+    const days = addTurningPointDay(saved, date);
+    if (days) saveTurningPointDays(days);
+    if (isFullCircle(days ?? saved)) collect('egg:fullCircle');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per clock tick
+  }, [date]);
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') patientWatchRef.current = NO_PATIENT_WATCH;
@@ -1172,7 +1204,8 @@ const SunTracker: React.FC = () => {
       }
       toast({
         title: t('reminder.onTitle'),
-        description: t('reminder.onDescription', { minutes: SUNSET_REMINDER_MIN }),
+        // Item 182: the iOS app gives the reminders to iOS, so they also come when it is closed.
+        description: t(getNativeReminders() ? 'reminder.onDescriptionClosed' : 'reminder.onDescription', { minutes: SUNSET_REMINDER_MIN }),
       });
     }
     setIsReminderSaved(next);
@@ -1182,7 +1215,12 @@ const SunTracker: React.FC = () => {
       console.error('Error saving sunset reminder:', error);
     }
   }, [isReminderOn, t]);
-  useSunsetReminder(countdownTarget?.time ?? null, isReminderOn && !isTimePreview, language, placeTimeZone);
+  // Item 182: the place, for the reminders of the next days in the iOS app.
+  useSunsetReminder(countdownTarget?.time ?? null, isReminderOn && !isTimePreview, language, placeTimeZone, {
+    latitude: location.latitude,
+    longitude: location.longitude,
+    profile: isLineOfSightOn ? horizonProfile : null,
+  });
 
   // Satellite tracking (ROADMAP item 97): on by default; Premium in the Play app (item 45).
   // It sends no place: the CelesTrak data is global.
@@ -1229,7 +1267,7 @@ const SunTracker: React.FC = () => {
       }
       toast({
         title: t('issReminder.onTitle'),
-        description: t('issReminder.onDescription', { minutes: PASS_REMINDER_MIN }),
+        description: t(getNativeReminders() ? 'issReminder.onDescriptionClosed' : 'issReminder.onDescription', { minutes: PASS_REMINDER_MIN }),
       });
     }
     setIsIssReminderSaved(next);
@@ -1537,6 +1575,7 @@ const SunTracker: React.FC = () => {
             windDirectionDeg={weatherData?.windDirectionDeg ?? null}
             compassHeading={activeCompassHeading}
             horizonProfile={horizonProfile}
+            horizonCalendar={isHorizonCalendarOn && !premium.isLocked}
             trees={trees}
             terrainSunTimes={terrainExtras.terrainSunTimes}
             astroEvent={astroEvent}
@@ -1621,6 +1660,8 @@ const SunTracker: React.FC = () => {
             }}
             onSatelliteRefresh={satelliteTracking.refresh}
             onCollectionOpen={handleCollectionOpen}
+            isHorizonCalendarOn={isHorizonCalendarOn}
+            onHorizonCalendarToggle={handleHorizonCalendarToggle}
             onCountryChange={setDetectedCountry}
           />
         </>
