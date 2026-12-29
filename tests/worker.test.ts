@@ -37,6 +37,16 @@ describe('worker/index (Cloudflare Worker)', () => {
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
   });
 
+  it('sends the ADSB_LOL_KEY secret to adsb.lol as x-api-key, and no header without it', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ now: 7, ac: [] }), { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await worker.fetch(new Request('https://sun.chaser.page/api/planes?lat=47.8&lon=9.6'), { ASSETS: assets(), ADSB_LOL_KEY: 'k1' }, ctx);
+    await worker.fetch(new Request('https://sun.chaser.page/api/planes?lat=46.8&lon=9.6'), { ASSETS: assets() }, ctx);
+    const headers = (i: number) => ((fetchMock.mock.calls[i] as unknown[])[1] as RequestInit).headers as Record<string, string>;
+    expect(headers(0)['x-api-key']).toBe('k1');
+    expect(headers(1)).not.toHaveProperty('x-api-key');
+  });
+
   // adsb.lol refuses most requests from Cloudflare's shared IP addresses (2026-12-29).
   it('asks the old host when adsb.lol refuses, and says so in X-Upstream-Status', async () => {
     const fetchMock = vi.fn(async (url: string) => url.startsWith('https://api.adsb.lol/')

@@ -195,9 +195,10 @@ const handleRouteRequest = async (
 
 // GET /api/planes?lat=..&lon=.. → { now, aircraft } from adsb.lol. 400 for a bad place, 405
 // for another method, 502 (no body) when adsb.lol fails or does not answer in time. With
-// `route=<callsign>`: the route of that aircraft (handleRouteRequest).
+// `route=<callsign>`: the route of that aircraft (handleRouteRequest). `apiKey` goes to adsb.lol
+// as x-api-key: it counts the requests against the key, not against the IP address (item 96).
 export const handlePlanesRequest = async (
-  request: Request, fetchFn: typeof fetch = fetch, timeoutMs = UPSTREAM_TIMEOUT_MS,
+  request: Request, fetchFn: typeof fetch = fetch, timeoutMs = UPSTREAM_TIMEOUT_MS, apiKey?: string,
 ): Promise<Response> => {
   if (request.method !== 'GET') return json(405, null, 'no-store');
   const params = new URL(request.url).searchParams;
@@ -208,7 +209,7 @@ export const handlePlanesRequest = async (
   const upstream = `${ADSB_LOL_POINT}/${place.lat.toFixed(1)}/${place.lon.toFixed(1)}/${RADAR_RADIUS_NM}`;
   try {
     const response = await fetchFn(upstream, {
-      headers: { Accept: 'application/json', 'User-Agent': UPSTREAM_USER_AGENT },
+      headers: { Accept: 'application/json', 'User-Agent': UPSTREAM_USER_AGENT, ...(apiKey && { 'x-api-key': apiKey }) },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return upstreamFailed(response.status);
