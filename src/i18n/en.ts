@@ -667,6 +667,11 @@ export const en = {
   'dataSources.hosting': "Hosting and relay",
   'dataSources.errors': "Error reports",
   'dataSources.privacy': 'Privacy',
+  // Item 16: export and import of the saved data
+  'backup.label': 'Your badges and choices',
+  'backup.export': 'Export',
+  'backup.import': 'Import',
+  'backup.importFailed': 'No Sun Chaser data found in this file.',
 
   // Toasts from SunTracker
   'toast.weatherUnavailableTitle': 'Weather unavailable',
