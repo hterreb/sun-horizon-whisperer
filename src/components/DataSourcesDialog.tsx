@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -6,6 +6,7 @@ import { type MessageKey } from '@/i18n';
 import { GLASS_SURFACE } from '@/utils/glassChrome';
 import { TERRAIN_SOURCE, TREE_COVER_SOURCE } from '@/utils/terrainTiles';
 import { STREAMS } from '@/utils/radioStreams';
+import { exportBackup, importBackup } from '@/utils/backup';
 
 // Data sources (ROADMAP item 153): every data source with its credit and licence, and the
 // privacy page. Hand-built modal like PremiumDialog (src/components/ui has no dialog). A portal
@@ -27,6 +28,8 @@ interface DataSourcesDialogProps {
 
 const DataSourcesDialog: React.FC<DataSourcesDialogProps> = ({ onClose }) => {
   const { t } = useLanguage();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importFailed, setImportFailed] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -73,6 +76,30 @@ const DataSourcesDialog: React.FC<DataSourcesDialogProps> = ({ onClose }) => {
     { label: 'dataSources.errors', credits: [{ name: 'Sentry', href: 'https://sentry.io/' }] },
   ];
 
+  // Item 16: the collection and the choices as a file, to move to another host or device.
+  const exportFile = () => {
+    const url = URL.createObjectURL(new Blob([exportBackup()], { type: 'application/json' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `sun-chaser-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const importFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    let count: number | null = null;
+    try {
+      count = await file.text().then(importBackup);
+    } catch {
+      // Storage blocked or full: the message below.
+    }
+    // The app reads the saved values when it starts.
+    if (count) window.location.reload();
+    else setImportFailed(true);
+  };
+
   const link = (href: string, text: string) => (
     <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
       {text}
@@ -117,6 +144,16 @@ const DataSourcesDialog: React.FC<DataSourcesDialogProps> = ({ onClose }) => {
           ))}
         </dl>
         <p className="text-caption border-t border-white/20 pt-3">{link(PRIVACY_URL, t('dataSources.privacy'))}</p>
+        <div className="text-caption border-t border-white/20 pt-3">
+          <p className="opacity-70">{t('common.labelColon', { label: t('backup.label') })}</p>
+          <p>
+            <button type="button" className={LINK} onClick={exportFile}>{t('backup.export')}</button>
+            {' · '}
+            <button type="button" className={LINK} onClick={() => fileInput.current?.click()}>{t('backup.import')}</button>
+          </p>
+          <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={importFile} data-testid="backup-file" />
+          {importFailed && <p role="alert" className="mt-1">{t('backup.importFailed')}</p>}
+        </div>
       </div>
     </div>,
     document.body,

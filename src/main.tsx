@@ -7,6 +7,15 @@ import { scrubLocation } from './utils/sentryScrub'
 import { startMonitoring, watchEarlyErrors } from './utils/monitoring'
 import { loadDictionary, translate } from './i18n'
 import { loadLanguage } from './utils/language'
+import { handOffUrl, takeHandOff } from './utils/backup'
+
+// The move to sun.chaser.page (ROADMAP item 16): the old host sends the device's badges and
+// choices along, and the new host saves them before anything reads localStorage. Offline, the
+// old host keeps the cached app (the new host would not load).
+const handOff = handOffUrl(new URL(window.location.href))
+if (handOff && navigator.onLine) window.location.replace(handOff)
+const handedOver = takeHandOff(new URL(window.location.href))
+if (handedOver !== null) window.history.replaceState(window.history.state, '', handedOver)
 
 // Error reports + anonymous feedback (ROADMAP item 21). Off when no DSN is set
 // (local dev, tests). No tracing, no replay, no user identity, no coordinates.
