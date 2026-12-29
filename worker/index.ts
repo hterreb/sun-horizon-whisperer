@@ -3,7 +3,7 @@
 // proxy (item 96) and /api/satellites the night catalogue (item 160): the logic is in
 // src/utils/planeFeed.ts and src/utils/satelliteFeed.ts, the same as the Vercel Edge functions
 // in api/. Relative imports only: the Worker bundle has no `@/`.
-import { handlePlanesRequest } from '../src/utils/planeFeed';
+import { handlePlanesRequest, UPSTREAM_TIMEOUT_MS } from '../src/utils/planeFeed';
 import { handleSatellitesRequest } from '../src/utils/satelliteFeed';
 
 // ponytail: inline types, add @cloudflare/workers-types when the Worker needs more bindings.
@@ -14,8 +14,31 @@ interface Context {
   waitUntil: (promise: Promise<unknown>) => void;
 }
 
+// adsb.lol allows each IP address 500 requests a day. A Worker's requests leave from IP addresses
+// that Cloudflare shares with other customers, so most of them fail (8 of 10 on 2026-12-29).
+// Then the old host's Vercel function asks adsb.lol from its own IP address.
+// ponytail: Vercel stays for this until adsb.lol grants a key or an allowlist entry.
+const PLANES_FALLBACK = 'https://sun-chaser.vercel.app/api/planes';
+const planes = async (request: Request): Promise<Response> => {
+  const answer = await handlePlanesRequest(request);
+  if (answer.status !== 502) return answer;
+  try {
+    const fallback = await fetch(PLANES_FALLBACK + new URL(request.url).search, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    if (!fallback.ok) return answer;
+    return new Response(fallback.body, {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': fallback.headers.get('Cache-Control') ?? 'no-store',
+        'X-Upstream-Status': `${answer.headers.get('X-Upstream-Status')}; vercel ${fallback.status}`,
+      },
+    });
+  } catch {
+    return answer;
+  }
+};
+
 const handlers: Record<string, (request: Request) => Promise<Response>> = {
-  '/api/planes': (request) => handlePlanesRequest(request),
+  '/api/planes': planes,
   '/api/satellites': (request) => handleSatellitesRequest(request),
 };
 

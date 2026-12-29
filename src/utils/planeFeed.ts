@@ -102,6 +102,14 @@ export const json = (status: number, body: unknown, cacheControl: string): Respo
     headers: { 'Content-Type': 'application/json', 'Cache-Control': cacheControl },
   });
 
+// 502 when adsb.lol fails. X-Upstream-Status says why: adsb.lol's status, or "error" (no answer,
+// a timeout or no JSON), so that a curl shows it (item 16).
+const upstreamFailed = (why: number | string): Response => {
+  const response = json(502, null, 'no-store');
+  response.headers.set('X-Upstream-Status', String(why));
+  return response;
+};
+
 // The route of a callsign (item 111). adsb.lol's POST /api/0/routeset answers 201 with an
 // empty body (checked 2026-10-07), and its GET /api/0/route/<callsign> redirects here: the
 // static route data, one JSON file per callsign under its first two letters, 404 when unknown.
@@ -178,10 +186,10 @@ const handleRouteRequest = async (
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 404) return json(200, { route: null }, ROUTE_CACHE_CONTROL);
-    if (!response.ok) return json(502, null, 'no-store');
+    if (!response.ok) return upstreamFailed(response.status);
     return json(200, { route: mapRoute(await response.json(), place) }, ROUTE_CACHE_CONTROL);
   } catch {
-    return json(502, null, 'no-store');
+    return upstreamFailed('error');
   }
 };
 
@@ -203,9 +211,9 @@ export const handlePlanesRequest = async (
       headers: { Accept: 'application/json', 'User-Agent': UPSTREAM_USER_AGENT },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return json(502, null, 'no-store');
+    if (!response.ok) return upstreamFailed(response.status);
     return json(200, mapFeed(await response.json(), Date.now()), PLANES_CACHE_CONTROL);
   } catch {
-    return json(502, null, 'no-store');
+    return upstreamFailed('error');
   }
 };

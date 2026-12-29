@@ -86,11 +86,14 @@ describe('handlePlanesRequest', () => {
         init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
       })),
     ];
-    for (const fetchFn of failing) {
+    // X-Upstream-Status says why, for a curl (item 16).
+    const why = ['503', 'error', 'error', 'error'];
+    for (const [i, fetchFn] of failing.entries()) {
       const response = await handlePlanesRequest(request('?lat=47.8&lon=9.6'), fetchFn as unknown as typeof fetch, 20);
       expect(response.status).toBe(502);
       expect(await response.text()).toBe('');
       expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('X-Upstream-Status')).toBe(why[i]);
     }
   });
 });

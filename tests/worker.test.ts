@@ -37,6 +37,33 @@ describe('worker/index (Cloudflare Worker)', () => {
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
   });
 
+  // adsb.lol refuses most requests from Cloudflare's shared IP addresses (2026-12-29).
+  it('asks the old host when adsb.lol refuses, and says so in X-Upstream-Status', async () => {
+    const fetchMock = vi.fn(async (url: string) => url.startsWith('https://api.adsb.lol/')
+      ? new Response('', { status: 429 })
+      : new Response(JSON.stringify({ now: 7, aircraft: [] }), { status: 200, headers: { 'Cache-Control': 'public, max-age=0' } }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const response = await worker.fetch(new Request('https://sun.chaser.page/api/planes?lat=47.8&lon=9.6'), { ASSETS: assets() }, ctx);
+    expect((fetchMock.mock.calls[1] as unknown[])[0]).toBe('https://sun-chaser.vercel.app/api/planes?lat=47.8&lon=9.6');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ now: 7, aircraft: [] });
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0');
+    expect(response.headers.get('X-Upstream-Status')).toBe('429; vercel 200');
+  });
+
+  it('answers 502 with the adsb.lol status when the old host fails too', async () => {
+    const fallbacks = [async () => new Response('', { status: 502 }), async () => { throw new Error('down'); }];
+    for (const [i, fallback] of fallbacks.entries()) {
+      const fetchMock = vi.fn(async (url: string) => (url.startsWith('https://api.adsb.lol/') ? new Response('', { status: 429 }) : fallback()));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      // One place each: the cache stub here keeps even a no-store answer.
+      const response = await worker.fetch(new Request(`https://sun.chaser.page/api/planes?lat=4${i}.8&lon=9.6`), { ASSETS: assets() }, ctx);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(response.status).toBe(502);
+      expect(response.headers.get('X-Upstream-Status')).toBe('429');
+    }
+  });
+
   it('answers 405 for another method', async () => {
     const response = await worker.fetch(new Request('https://sun.chaser.page/api/planes?lat=1&lon=2', { method: 'POST' }), { ASSETS: assets() }, ctx);
     expect(response.status).toBe(405);
