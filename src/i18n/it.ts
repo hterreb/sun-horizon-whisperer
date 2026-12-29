@@ -667,6 +667,11 @@ export const it: Record<keyof typeof en, string> = {
   'dataSources.hosting': "Hosting e inoltro",
   'dataSources.errors': "Segnalazioni di errori",
   'dataSources.privacy': "Privacy",
+  // Item 16: export and import of the saved data
+  'backup.label': "I tuoi badge e le tue impostazioni",
+  'backup.export': "Esporta",
+  'backup.import': "Importa",
+  'backup.importFailed': "Questo file non contiene dati di Sun Chaser.",
 
   // Toasts from SunTracker
   'toast.weatherUnavailableTitle': "Meteo non disponibile",
