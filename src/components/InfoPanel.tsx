@@ -1,7 +1,7 @@
 import { TAP_TARGET } from '@/utils/glassChrome';
 import React, { lazy, useState, useEffect, useRef, useCallback } from 'react';
 import LazyPart from './LazyPart';
-import { Clock, Sunrise, Sunset, MapPin, ChevronDown, ChevronUp, Cloud, Cloudy, CloudRain, CloudSnow, CloudSun, CloudFog, CloudDrizzle, CloudHail, Sun, CloudLightning, Wind, Moon, RefreshCw, Thermometer, MessageSquare, Mountain, Rewind, FastForward, Bell, BellRing, AlarmClock, AlarmClockCheck, Satellite, Award, Database, CircleAlert, ShieldCheck } from 'lucide-react';
+import { Clock, Sunrise, Sunset, MapPin, ChevronDown, ChevronUp, Cloud, Cloudy, CloudRain, CloudSnow, CloudSun, CloudFog, CloudDrizzle, CloudHail, Sun, CloudLightning, Wind, Moon, RefreshCw, Thermometer, MessageSquare, Mountain, Rewind, FastForward, Bell, BellRing, AlarmClock, AlarmClockCheck, Satellite, Award, Database, CircleAlert, ShieldCheck, Scale } from 'lucide-react';
 import { isFeedbackAvailable, openFeedbackForm } from '@/utils/feedback';
 // The dialogs, the line of sight details and the place search load when they open (ROADMAP item 174).
 const DataSourcesDialog = lazy(() => import('./DataSourcesDialog'));
@@ -1596,7 +1596,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           )}
 
           {/* Data sources and the privacy page (ROADMAP items 153 and 175) */}
-          <div className="mt-6 pt-4 border-t border-white/20 flex flex-wrap items-center gap-x-6">
+          <div className="mt-6 pt-4 border-t border-white/20 flex flex-wrap items-center gap-x-6 gap-y-7">
             <button
               onClick={() => setIsDataSourcesOpen(true)}
               className={`flex items-center gap-2 text-caption opacity-80 hover:opacity-100 transition-opacity rounded ${TAP_TARGET} ${FOCUS_RING}`}
@@ -1613,6 +1613,16 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             >
               <ShieldCheck size={14} />
               {t('dataSources.privacy')}
+            </a>
+            {/* One imprint for all apps of chaser studios. "#en" stops the redirect to German there. */}
+            <a
+              href={`https://chaser.page/${language === 'de' ? 'de/impressum/' : 'imprint/#en'}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex items-center gap-2 text-caption opacity-80 hover:opacity-100 transition-opacity rounded ${TAP_TARGET} ${FOCUS_RING}`}
+            >
+              <Scale size={14} />
+              {t('dataSources.imprint')}
             </a>
             {isDataSourcesOpen && <LazyPart><DataSourcesDialog onClose={closeDataSources} /></LazyPart>}
           </div>
