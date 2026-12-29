@@ -667,6 +667,7 @@ export const it: Record<keyof typeof en, string> = {
   'dataSources.hosting': "Hosting e inoltro",
   'dataSources.errors': "Segnalazioni di errori",
   'dataSources.privacy': "Privacy",
+  'dataSources.imprint': "Note legali",
   // Item 16: export and import of the saved data
   'backup.label': "I tuoi badge e le tue impostazioni",
   'backup.export': "Esporta",

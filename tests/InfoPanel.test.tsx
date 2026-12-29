@@ -1404,6 +1404,7 @@ describe('InfoPanel: line of sight as an icon at the sun and moon rows (ROADMAP 
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       expect(link.parentElement).toContainElement(screen.getByRole('button', { name: 'Data sources' }));
+      expect(screen.getByRole('link', { name: 'Imprint' })).toHaveAttribute('href', 'https://chaser.page/imprint/#en');
     });
   });
 

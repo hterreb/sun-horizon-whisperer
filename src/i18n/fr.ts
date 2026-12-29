@@ -667,6 +667,7 @@ export const fr: Record<keyof typeof en, string> = {
   'dataSources.hosting': "Hébergement et relais",
   'dataSources.errors': "Rapports d'erreur",
   'dataSources.privacy': "Confidentialité",
+  'dataSources.imprint': "Mentions légales",
   // Item 16: export and import of the saved data
   'backup.label': "Vos badges et réglages",
   'backup.export': "Exporter",
