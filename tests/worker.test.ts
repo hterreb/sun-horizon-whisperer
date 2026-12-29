@@ -12,7 +12,14 @@ describe('worker/index (Cloudflare Worker)', () => {
     ctx.waitUntil.mockClear();
     vi.stubGlobal('caches', {
       default: {
-        match: vi.fn(async (request: Request) => store.get(request.url)?.clone()),
+        // As Cloudflare does: a hit gets the zone's Browser Cache TTL in place of max-age=0.
+        match: vi.fn(async (request: Request) => {
+          const stored = store.get(request.url)?.clone();
+          if (!stored) return undefined;
+          const hit = new Response(stored.body, stored);
+          hit.headers.set('Cache-Control', (hit.headers.get('Cache-Control') ?? '').replace('max-age=0', 'max-age=14400'));
+          return hit;
+        }),
         put: vi.fn(async (request: Request, response: Response) => { store.set(request.url, response); }),
       },
     });
@@ -53,6 +60,10 @@ describe('worker/index (Cloudflare Worker)', () => {
     const c = await worker.fetch(new Request(url), env, ctx);
     expect(await c.json()).toEqual({ now: 7, aircraft: [] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The hit keeps the handler's max-age=0, or the browser would keep the planes for 4 h.
+    expect(c.headers.get('Cache-Control')).toBe(a.headers.get('Cache-Control'));
+    expect(c.headers.get('Cache-Control')).toContain('max-age=0');
+    expect(c.headers.get('X-Origin-Cache-Control')).toBeNull();
   });
 
   it('serves any other path from the assets', async () => {
