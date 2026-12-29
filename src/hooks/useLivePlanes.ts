@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIVE_MAX_AGE_MS, LIVE_POLL_MS, planeFeedUrl, type LiveStatus } from '@/utils/liveRadar';
 import { roundPlace, type LiveFeed } from '@/utils/planeFeed';
 
-// The live radar's feed (ROADMAP item 96): one request to our proxy every 15 s, only while
+// The live radar's feed (ROADMAP item 96): one request to our proxy every 30 s, only while
 // `enabled` (the switch is on) and the page is visible. The place is rounded to 0.1° before
 // it leaves the device. `receivedAt` is when the answer came (Date.now()), the start of the
 // planes' motion until the next one. A failed request keeps the last answer until it is a
@@ -58,7 +58,7 @@ export const useLivePlanes = (enabled: boolean, latitude: number, longitude: num
     pollRef.current = poll;
     poll();
     const id = setInterval(poll, LIVE_POLL_MS);
-    // Back in view: an answer at once, not up to 15 s later.
+    // Back in view: an answer at once, not up to 30 s later.
     const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
