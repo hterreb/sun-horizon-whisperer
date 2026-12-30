@@ -53,7 +53,11 @@ describe('worker/index (Cloudflare Worker)', () => {
       ? new Response('', { status: 429 })
       : new Response(JSON.stringify({ now: 7, aircraft: [] }), { status: 200, headers: { 'Cache-Control': 'public, max-age=0' } }));
     global.fetch = fetchMock as unknown as typeof fetch;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const response = await worker.fetch(new Request('https://sun.chaser.page/api/planes?lat=47.8&lon=9.6'), { ASSETS: assets() }, ctx);
+    // One log line per fallback, with adsb.lol's status and without the place.
+    expect(warn).toHaveBeenCalledExactlyOnceWith('planes fallback', '429');
+    warn.mockRestore();
     expect((fetchMock.mock.calls[1] as unknown[])[0]).toBe('https://sun-chaser.vercel.app/api/planes?lat=47.8&lon=9.6');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ now: 7, aircraft: [] });
@@ -63,6 +67,7 @@ describe('worker/index (Cloudflare Worker)', () => {
 
   it('answers 502 with the adsb.lol status when the old host fails too', async () => {
     const fallbacks = [async () => new Response('', { status: 502 }), async () => { throw new Error('down'); }];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     for (const [i, fallback] of fallbacks.entries()) {
       const fetchMock = vi.fn(async (url: string) => (url.startsWith('https://api.adsb.lol/') ? new Response('', { status: 429 }) : fallback()));
       global.fetch = fetchMock as unknown as typeof fetch;
@@ -72,6 +77,7 @@ describe('worker/index (Cloudflare Worker)', () => {
       expect(response.status).toBe(502);
       expect(response.headers.get('X-Upstream-Status')).toBe('429');
     }
+    warn.mockRestore();
   });
 
   it('answers 405 for another method', async () => {
