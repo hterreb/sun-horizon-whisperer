@@ -25,6 +25,9 @@ const PLANES_FALLBACK = 'https://sun-chaser.vercel.app/api/planes';
 const planes = async (request: Request, env: Env): Promise<Response> => {
   const answer = await handlePlanesRequest(request, fetch, UPSTREAM_TIMEOUT_MS, env.ADSB_LOL_KEY);
   if (answer.status !== 502) return answer;
+  // One line in Workers Logs (wrangler.jsonc) each time adsb.lol refuses the key: how often it
+  // runs out decides when Vercel can go (item 96). Only adsb.lol's status, not the place.
+  console.warn('planes fallback', answer.headers.get('X-Upstream-Status'));
   try {
     const fallback = await fetch(PLANES_FALLBACK + new URL(request.url).search, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
     if (!fallback.ok) return answer;

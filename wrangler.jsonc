@@ -10,6 +10,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Workers Logs keeps only the Worker's own console lines (the planes fallback, item 96): no
+  // invocation logs and no query strings, because the radar's URL carries the place.
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
   // Pull-request builds run `npx wrangler preview` (Previews Base, open beta), which needs this
   // block; it can stay empty: assets and compatibility stay at the top level.
   "previews": {}
