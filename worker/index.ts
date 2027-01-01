@@ -4,7 +4,8 @@
 // src/utils/planeFeed.ts and src/utils/satelliteFeed.ts, the same as the Vercel Edge functions
 // in api/. Relative imports only: the Worker bundle has no `@/`.
 import { handlePlanesRequest, UPSTREAM_TIMEOUT_MS } from '../src/utils/planeFeed';
-import { handleSatellitesRequest } from '../src/utils/satelliteFeed';
+import { CELESTRAK_STATUS_HEADER } from '../src/utils/satelliteData';
+import { handleSatellitesRequest, SATELLITES_ERROR_CACHE_CONTROL } from '../src/utils/satelliteFeed';
 
 // ponytail: inline types, add @cloudflare/workers-types when the Worker needs more bindings.
 interface Env {
@@ -20,13 +21,13 @@ interface Context {
 // that Cloudflare shares with other customers, so most of them fail (8 of 10 on 2026-12-29).
 // The API key (2026-12-29) counts them against the key. When adsb.lol still refuses (the key's
 // quota is used up), the old host's Vercel function asks adsb.lol from its own IP address.
-// ponytail: Vercel stays as this fallback until the key's quota is known to be enough.
+// ponytail: planes need Vercel until the key's quota is known to be enough; satellites (below) need it too.
 const PLANES_FALLBACK = 'https://sun-chaser.vercel.app/api/planes';
 const planes = async (request: Request, env: Env): Promise<Response> => {
   const answer = await handlePlanesRequest(request, fetch, UPSTREAM_TIMEOUT_MS, env.ADSB_LOL_KEY);
   if (answer.status !== 502) return answer;
   // One line in Workers Logs (wrangler.jsonc) each time adsb.lol refuses the key: how often it
-  // runs out decides when Vercel can go (item 96). Only adsb.lol's status, not the place.
+  // runs out decides when planes can do without Vercel (item 96). Only adsb.lol's status, not the place.
   console.warn('planes fallback', answer.headers.get('X-Upstream-Status'));
   try {
     const fallback = await fetch(PLANES_FALLBACK + new URL(request.url).search, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
@@ -43,9 +44,40 @@ const planes = async (request: Request, env: Env): Promise<Response> => {
   }
 };
 
+// SUN-CHASER-2J: at times the Worker gets no connection to CelesTrak (HTTP 522, 2027-01-01) while
+// the old host has the list. Only no answer at all goes to the old host: after a real answer (403,
+// 404, 500, no list) CelesTrak asks clients to stop and to report it (item 183).
+const SATELLITES_FALLBACK = 'https://sun-chaser.vercel.app/api/satellites?all=1';
+const NO_ANSWER = /^(HTTP 52[1-4]|TimeoutError|TypeError|Error) for /;
+// The app gives up after 30 s (SERVER_TIMEOUT_MS). The first list that fails stops the run, so
+// with CelesTrak down both waits fit: 10 s here, then 15 s for the old host.
+const CELESTRAK_TIMEOUT_MS = 10_000;
+const SATELLITES_FALLBACK_TIMEOUT_MS = 15_000;
+const satellites = async (request: Request): Promise<Response> => {
+  const answer = await handleSatellitesRequest(request, fetch, CELESTRAK_TIMEOUT_MS);
+  const status = answer.headers.get(CELESTRAK_STATUS_HEADER);
+  if (!status || !NO_ANSWER.test(status)) return answer;
+  console.warn('satellites fallback', status);
+  try {
+    const fallback = await fetch(SATELLITES_FALLBACK, { signal: AbortSignal.timeout(SATELLITES_FALLBACK_TIMEOUT_MS) });
+    // The old host's own CelesTrak failure is a 200 with an incomplete list and the header.
+    if (!fallback.ok || fallback.headers.has(CELESTRAK_STATUS_HEADER)) return answer;
+    return new Response(fallback.body, {
+      headers: {
+        'Content-Type': 'application/json',
+        // Not the fallback's header: Vercel strips s-maxage. 2 h and not a day: Vercel's copy can
+        // be two days old, and the app refuses data older than three days.
+        'Cache-Control': SATELLITES_ERROR_CACHE_CONTROL,
+      },
+    });
+  } catch {
+    return answer;
+  }
+};
+
 const handlers: Record<string, (request: Request, env: Env) => Promise<Response>> = {
   '/api/planes': planes,
-  '/api/satellites': (request) => handleSatellitesRequest(request),
+  '/api/satellites': satellites,
 };
 
 const inflight = new Map<string, Promise<Response>>();
