@@ -764,6 +764,12 @@
     /* The root only has a max-height; h-full alone lets the viewport grow past it. */
     max-height: inherit;
   }
+
+  /* Radix sets `display: table` inline on the content: a wide row (the German sunset
+     row) then widens the whole panel and its right edge is cut off. */
+  [data-radix-scroll-area-viewport] > div {
+    display: block !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
