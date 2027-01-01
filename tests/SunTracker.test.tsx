@@ -2265,8 +2265,7 @@ describe('SunTracker', () => {
           await vi.advanceTimersByTimeAsync(10 * 60_000);
         });
         expect(shown).toHaveLength(1);
-        // 13 min of 1 s ticks re-render SunTracker 780 times: slow on the CI runner.
-      }, 30_000);
+      });
 
       it('stays off with a hint when the permission is denied', async () => {
         FakeNotification.answer = 'denied';
@@ -2472,9 +2471,7 @@ describe('SunTracker', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
       expect(forecastUrls()).toHaveLength(5);
       expect(weatherToasts()).toHaveLength(2);
-    // 40 min of 1 s clock ticks with the whole SunTracker: about 15 s on a laptop, over 30 s
-    // when the machine is loaded.
-    }, 60_000);
+    });
 
     it('drops the previous place\'s weather when it arrives after the new place\'s weather', async () => {
       let answerRavensburg: (response: unknown) => void = () => {};

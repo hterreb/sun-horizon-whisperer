@@ -1,7 +1,39 @@
-# Keeps the SHA-pinned actions in .github/workflows current (AUDIT B-9).
+# Keeps the npm packages and the SHA-pinned actions in .github/workflows current
+# (AUDIT B-9). Each ecosystem sends at most one PR a month for version updates.
+# Security updates do not wait for the month or the cooldown; they come in their own PR.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    # A bad release is usually found and pulled within days.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    # Majors (React 19, for example) are planned work in ROADMAP.md, not a routine PR.
+    # This does not stop security updates.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]

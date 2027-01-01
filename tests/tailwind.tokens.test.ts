@@ -73,3 +73,11 @@ describe('page background (ROADMAP item 151)', () => {
     expect(rule).toContain('background-color: var(--sky-top, hsl(var(--brand-night)))');
   });
 });
+
+// Radix ScrollArea sets `display: table` inline on its content, so only `!important` wins.
+describe('scroll area content', () => {
+  it('is a block, so a wide row does not widen the panel past its edge', () => {
+    const rule = css.match(/\[data-radix-scroll-area-viewport\] > div\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('display: block !important');
+  });
+});
