@@ -610,6 +610,25 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
     expect(scaleBox().contains(hit)).toBe(false);
   });
 
+  it('draws the trail of a near plane no wider than at its 1 × size; a far one stays thinner (item 184)', () => withTimers(() => {
+    // 5 km south at 10 km: about 11 km slant, the largest size (1.8 ×), high in the sky.
+    const near = { ...east, hex: 'c0ffee', lat: PLACE.lat - 5 / KM_PER_DEG };
+    renderScene({ contrail: 'medium', livePlanes: feed([east, near]) });
+    run(10_000);
+    const [farPlane, nearPlane] = screen.getAllByTestId('live-plane'); // hex order
+    expect(scaleOf(nearPlane)).toBe(1.8);
+    expect(scaleOf(farPlane)).toBeLessThan(0.6);
+    // The near trail is high in the sky, the far one low. After 10 s of a 300 s life: 1.5 px
+    // × (1 + 1.5 × 10 / 300), at most 1.6 px (before, 1.8 × that: 2.8 px).
+    const widths = (high: boolean) => [...screen.getByTestId('live-trails').querySelectorAll('path')]
+      .filter(path => (Number(path.getAttribute('d')!.split(' ')[1].split('L')[0]) < 200) === high)
+      .map(path => Number(path.getAttribute('stroke-width')));
+    expect(widths(true).length).toBeGreaterThan(0);
+    for (const w of widths(true)) expect(w).toBeLessThanOrEqual(1.6);
+    expect(widths(false).length).toBeGreaterThan(0);
+    for (const w of widths(false)) expect(w).toBeLessThan(1);
+  }));
+
   it('takes the haze (1.4 px of blur) away with the 4 Hz clock over the 3 s fade-in, on the smoothstep curve', () => withTimers(() => {
     renderScene({ livePlanes: feed([east]) });
     expect(scaleBox().style.filter).toBe('blur(1.40px)');

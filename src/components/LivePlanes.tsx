@@ -317,11 +317,13 @@ const LivePlanes: React.FC<LivePlanesProps> = ({
     const look = kind === 'none' ? null : CONTRAIL_LOOK[kind];
     // The trail leaves the plane at its tail as the body is drawn: the engine in the side view,
     // the end of the fuselage from below, turned with the body (item 143), at its drawn size.
+    // Its width shrinks with a far plane, but does not grow past TRAIL_PX with a near one (item
+    // 184): at 1.8 × a persistent trail spread to a 22 px band.
     const tail = getTailOffset(tilt, PLANE_WIDTH_PX * scale);
     const trail: TrailPlane | null = look && !edge ? {
       hex: ac.hex, az: view.azimuth, el: view.elevation, ox: tail.x, oy: tail.y,
       lifeMs: Math.min(MAX_TRAIL_SEC, look.lifeSec[0]) * 1000,
-      thin: TRAIL_PX * scale,
+      thin: TRAIL_PX * Math.min(1, scale),
       spread: look.spread,
     } : null;
     return { ac, view, p, tilt, scale, haze, trail, leaving: leaving.has(ac.hex) };
