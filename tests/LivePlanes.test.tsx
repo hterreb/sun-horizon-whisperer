@@ -6,7 +6,7 @@ import LivePlanes from '../src/components/LivePlanes';
 import { type LivePlanesState } from '../src/hooks/useLivePlanes';
 import { type LiveAircraft } from '../src/utils/planeFeed';
 import type { HorizonProfile } from '../src/utils/horizonUtils';
-import { getLivePlaneScale } from '../src/utils/liveRadar';
+import { deadReckon, getAircraftView, getLivePlaneScale } from '../src/utils/liveRadar';
 
 // ROADMAP item 96 (Premium): the live radar with a stubbed feed, in the real scene mapping.
 // An 800 x 600 scene: the horizon at 65 % (390 px), the sun arc's scale up to 30 px.
@@ -596,6 +596,7 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
     addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
   }));
   const EASE = 'cubic-bezier(0.33, 0, 0.67, 1)'; // smoothstep, as the lookbook
+  const GLIDE = 'transform 250ms linear'; // item 189: the glide of one tick
   const scaleBox = () => screen.getByTestId('live-plane-scale');
   const hitOf = (plane: HTMLElement) => plane.querySelector<HTMLElement>('[data-plane-hit]');
 
@@ -630,7 +631,7 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
     rerender(scene({ livePlanes: answer([], 2_000), onLivePlanesShown }));
     const plane = screen.getByTestId('live-plane');
     expect(plane.style.opacity).toBe('0');
-    expect(plane.style.transition).toBe(`opacity 4s ${EASE}`);
+    expect(plane.style.transition).toBe(`opacity 4s ${EASE}, ${GLIDE}`);
     expect(hitOf(plane)).toBeNull();
     expect(onLivePlanesShown).toHaveBeenLastCalledWith(0);
     const x0 = start(plane).x;
@@ -652,7 +653,7 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
     rerender(scene({ livePlanes: answer([east], 3_000), onSceneInfo }));
     expect(screen.getByTestId('live-plane')).toBe(plane);
     expect(plane.style.opacity).toBe('1');
-    expect(plane.style.transition).toBe(`opacity 3s ${EASE}`);
+    expect(plane.style.transition).toBe(`opacity 3s ${EASE}, ${GLIDE}`);
     expect(hitOf(plane)).not.toBeNull();
   }));
 
@@ -691,8 +692,8 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
   }));
 
   it('grows while a plane comes nearer, and smoothly when a new answer moves it', () => withTimers(() => {
-    // 30 km south at 10 km, flying north towards the observer at 450 kt.
-    const towards = { ...south, lat: PLACE.lat - 30 / KM_PER_DEG, speedKt: 450, track: 0 };
+    // 36 km south at 10 km, flying north towards the observer at 450 kt.
+    const towards = { ...south, lat: PLACE.lat - 36 / KM_PER_DEG, speedKt: 450, track: 0 };
     const { rerender } = renderScene({ livePlanes: feed([towards]) });
     const plane = () => screen.getByTestId('live-plane');
     const k0 = scaleOf(plane());
@@ -700,13 +701,13 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
     const k1 = scaleOf(plane());
     expect(k1).toBeGreaterThan(k0 + 0.1); // 6.9 km nearer
     // The next answer puts it 5 km nearer than the dead reckoning: no jump to the new size.
-    rerender(scene({ livePlanes: answer([{ ...towards, lat: PLACE.lat - 18 / KM_PER_DEG }], 31_000) }));
-    const target = getLivePlaneScale(Math.hypot(18_000, 10_000 - 1.7));
+    rerender(scene({ livePlanes: answer([{ ...towards, lat: PLACE.lat - 24 / KM_PER_DEG }], 31_000) }));
+    const target = getLivePlaneScale(Math.hypot(24_000, 10_000 - 1.7));
     expect(target - k1).toBeGreaterThan(0.1);
     run(250);
     expect(scaleOf(plane())).toBeGreaterThan(k1);
     expect(scaleOf(plane())).toBeLessThan(k1 + 0.5 * (target - k1));
-    run(5_000);
+    run(9_000); // after the blend to the new path (item 189)
     expect(scaleOf(plane())).toBeGreaterThan(target - 0.02);
     expect(screen.getByTestId('scene-plane').getAttribute('width')).toBe('18');
   }));
@@ -801,4 +802,78 @@ describe('LivePlanes: fade, size and a sticky pick (item 159)', () => {
       reduce.mockRestore();
     }
   }));
+
+  describe('a smooth flight (item 189, SUN-CHASER-2F)', () => {
+    const plane = () => screen.getByTestId('live-plane');
+    const glides = () => plane().style.transition.includes(GLIDE);
+
+    it('glides to each new place over one tick, not on the first frame, not in a compass turn, not with reduced motion', () => withTimers(() => {
+      const { rerender } = renderScene({ livePlanes: feed([east]) });
+      expect(glides()).toBe(false);
+      run(250);
+      expect(plane().style.transition).toBe(`opacity 3s ${EASE}, ${GLIDE}`);
+      // A compass turn moves the plane with the sky at once, then it glides again.
+      rerender(scene({ compassHeading: 179 }));
+      expect(glides()).toBe(false);
+      run(250);
+      expect(glides()).toBe(true);
+      const reduce = reduceMotion();
+      try {
+        renderScene({ livePlanes: feed([{ ...east, hex: 'b00000' }]) });
+        run(250);
+        expect(screen.getAllByTestId('live-plane')[1].style.transition).toBe('');
+      } finally {
+        reduce.mockRestore();
+      }
+    }));
+
+    it('does not glide across north in the 360° view', () => withTimers(() => {
+      // 10 km north, 1° east of north, at 10 km, flying west at 450 kt: over north in about 1 s.
+      const north = {
+        ...east, hex: 'e00000', track: 270,
+        lat: PLACE.lat + (10 * Math.cos(Math.PI / 180)) / KM_PER_DEG,
+        lon: PLACE.lon + (10 * Math.sin(Math.PI / 180)) / (KM_PER_DEG * Math.cos(PLACE.lat * Math.PI / 180)),
+      };
+      renderScene({ compassHeading: null, livePlanes: feed([north]) });
+      let x = start(plane()).x;
+      let crossed = 0;
+      for (let i = 0; i < 12; i++) {
+        run(250);
+        const next = start(plane()).x;
+        if (Math.abs(next - x) > WIDTH / 2) {
+          crossed += 1;
+          expect(glides()).toBe(false);
+        } else expect(glides()).toBe(true);
+        x = next;
+      }
+      expect(crossed).toBe(1);
+    }));
+
+    it('at a new answer the place and the way go on smoothly, then follow the new answer', () => withTimers(() => {
+      const { rerender } = renderScene({ livePlanes: feed([east]) });
+      run(14_750);
+      const a = start(plane());
+      run(250);
+      const b = start(plane());
+      // The answer at 16 s: 1 km nearer than the dead reckoning, turned 20° to the right, turning on.
+      const at = deadReckon(east, 15);
+      const next = { ...east, lat: at.lat + 1 / KM_PER_DEG, lon: at.lon, track: 110, turnRate: 20 / 15 };
+      rerender(scene({ livePlanes: answer([next], 16_000) }));
+      const c = start(plane());
+      run(250);
+      const d = start(plane());
+      // Without the blend the plane would jump about 7 px (1 km at 50 km in the 90° view).
+      expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeLessThan(0.15);
+      const before = Math.atan2(b.y - a.y, b.x - a.x);
+      const after = Math.atan2(d.y - c.y, d.x - c.x);
+      expect(Math.abs(after - before) * 180 / Math.PI).toBeLessThan(5);
+      expect(Math.abs(Math.hypot(d.x - c.x, d.y - c.y) - Math.hypot(b.x - a.x, b.y - a.y))).toBeLessThan(0.3);
+      // After the 8 s blend: on the new answer's arc.
+      run(8_750); // 9 s after the answer
+      const view = getAircraftView({ ...PLACE, elevationM: 1.7 }, next, 9);
+      const e = start(plane());
+      expect(e.x).toBeCloseTo(WIDTH * (0.5 + (view.azimuth - 180) / 90), 0);
+      expect(e.y).toBeCloseTo(390 - Math.sin(view.elevation * Math.PI / 180) * 360, 0);
+    }));
+  });
 });

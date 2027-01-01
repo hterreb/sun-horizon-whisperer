@@ -48,6 +48,7 @@ export interface LiveAircraft {
   lat: number;
   lon: number;
   ageSec: number; // how old the position was at the data time
+  turnRate?: number; // °/s, + = right: not from the feed, the app sets it from two answers (item 189)
 }
 export interface LiveFeed {
   now: number; // the data time, ms since the epoch
