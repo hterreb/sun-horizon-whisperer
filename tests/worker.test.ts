@@ -91,6 +91,79 @@ describe('worker/index (Cloudflare Worker)', () => {
     expect(response.headers.get('Location')).toBe('/api/satellites?all=1');
   });
 
+  // SUN-CHASER-2J: CelesTrak gave the Worker no connection, while the old host had the list.
+  describe('satellites fallback', () => {
+    const FALLBACK = 'https://sun-chaser.vercel.app/api/satellites?all=1';
+    const list = [{ OBJECT_NAME: 'ISS (ZARYA)' }];
+    const noAnswer = async () => new Response('', { status: 522 });
+    const load = async (celestrak: () => Promise<Response>, fallback: () => Promise<Response>) => {
+      const fetchMock = vi.fn(async (url: string) => (url.startsWith('https://celestrak.org/') ? celestrak() : fallback()));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      const response = await worker.fetch(new Request('https://sun.chaser.page/api/satellites?all=1'), { ASSETS: assets() }, ctx);
+      await Promise.all(ctx.waitUntil.mock.calls.map(([p]) => p));
+      return { response, urls: () => fetchMock.mock.calls.map(([url]) => url) };
+    };
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('gives the list of the old host when CelesTrak does not answer, and keeps it for 2 h', async () => {
+      // Vercel strips s-maxage from the Cache-Control that it sends.
+      const { response, urls } = await load(noAnswer, async () =>
+        new Response(JSON.stringify(list), { status: 200, headers: { 'Cache-Control': 'public, max-age=0' } }));
+      expect(urls()).toEqual([expect.stringContaining('GROUP=stations'), FALLBACK]);
+      expect(warn).toHaveBeenCalledExactlyOnceWith('satellites fallback', 'HTTP 522 for stations');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(list);
+      expect(response.headers.get('Content-Type')).toBe('application/json');
+      expect(response.headers.get('X-Celestrak-Status')).toBeNull();
+      expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=7200');
+      const again = await worker.fetch(new Request('https://sun.chaser.page/api/satellites?all=1'), { ASSETS: assets() }, ctx);
+      expect(await again.json()).toEqual(list);
+      expect(urls()).toHaveLength(2);
+    });
+
+    it.each([
+      ['a timeout', new DOMException('timed out', 'TimeoutError')],
+      ['a failed connection', new TypeError('fetch failed')],
+      ['a lost connection', new Error('Network connection lost.')],
+    ])('asks the old host after %s', async (_name, error) => {
+      const { response, urls } = await load(async () => { throw error; }, async () => new Response(JSON.stringify(list)));
+      expect(urls()).toEqual([expect.stringContaining('GROUP=stations'), FALLBACK]);
+      expect(await response.json()).toEqual(list);
+    });
+
+    // CelesTrak's policy: stop after an error and report it (item 183).
+    it.each([
+      ['HTTP 403', async () => new Response('', { status: 403 })],
+      ['HTTP 404', async () => new Response('', { status: 404 })],
+      ['HTTP 500', async () => new Response('', { status: 500 })],
+      ['no list', async () => new Response('{}')],
+      ['SyntaxError', async () => new Response('Invalid query')],
+    ])('stops after an answer from CelesTrak (%s)', async (reason, celestrak) => {
+      const { response, urls } = await load(celestrak, async () => new Response(JSON.stringify(list)));
+      expect(urls()).toEqual([expect.stringContaining('GROUP=stations')]);
+      expect(warn).not.toHaveBeenCalled();
+      expect(response.headers.get('X-Celestrak-Status')).toBe(`${reason} for stations`);
+    });
+
+    it.each([
+      ['answers with an error', async () => new Response('', { status: 504 })],
+      ['does not answer', async () => { throw new Error('down'); }],
+      ['has an incomplete list', async () =>
+        new Response(JSON.stringify(list), { headers: { 'X-Celestrak-Status': 'HTTP 403 for active' } })],
+    ])('reports the CelesTrak failure when the old host %s', async (_name, fallback) => {
+      const { response, urls } = await load(noAnswer, fallback);
+      expect(urls()).toHaveLength(2);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([]);
+      expect(response.headers.get('X-Celestrak-Status')).toBe('HTTP 522 for stations');
+    });
+  });
+
   it('keeps an answer in the cache and sends parallel requests upstream once', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ now: 7, ac: [] }), { status: 200 }));
     global.fetch = fetchMock as unknown as typeof fetch;
