@@ -28,7 +28,7 @@
 - Do not commit debug `console.log` calls. Gate any dev-only log behind `import.meta.env.DEV`.
 - The repo is public, so every commit e-mail is public. Commit only as `Lutz Berreth <lutz.berreth@gmail.com>` (set in the repo's git config). `.githooks/pre-push` blocks a push with any other author or committer e-mail. Enable it once per clone: `git config core.hooksPath .githooks`.
 - Tailwind CSS v4: theme tokens (colours, type scale, radii, animations) are in the `@theme` block of `src/index.css`; there is no `tailwind.config.ts`. Opacity goes in the colour (`bg-white/10`): v3's `bg-opacity-*`, `border-opacity-*` and `text-opacity-*` no longer exist, and v4 drops them without an error (the colour turns solid).
-- Security headers (CSP and others) are in `public/_headers` (Cloudflare Pages) and, until the move from Vercel is done, also in `vercel.json`. `tests/headers.test.ts` fails if the two differ. A new external host (API, stream, script) must go into the CSP, or the browser blocks it.
+- Security headers (CSP and others) are in `public/_headers` (served with the static assets of the Cloudflare Worker). `vercel.json` only redirects `sun-chaser.vercel.app` to `sun.chaser.page`, except `/sw.js`: there Vercel serves `scripts/retire-sw.js`, which removes an old service worker so that its tabs follow the redirect. `/api/` is not redirected either: the Worker sends a refused `/api/planes` request to Vercel (item 96). A new external host (API, stream, script) must go into the CSP, or the browser blocks it.
 
 ## Gotchas
 
