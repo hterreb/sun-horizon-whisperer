@@ -190,6 +190,27 @@ describe('NightStars', () => {
     expect(meteorWidths(false)).toEqual([]);
   });
 
+  // SunTracker tests run on the real date: in a meteor shower night a random meteor is drawn
+  // on the global mock of tests/setupTests.ts, so this test does not mock its own context.
+  it('draws a meteor on the global canvas mock', () => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const strokeSpy = vi.spyOn(ctx, 'stroke');
+    const ctxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.0001);
+    let next: FrameRequestCallback | null = null;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { next = cb; return 1; });
+    try {
+      render(<NightStars timeOfDay="night" shootingStarRate={0} meteorShower />);
+      // The longest frame step (100 ms) starts the meteor; without shooting stars only it strokes.
+      next?.(performance.now() + 100);
+      expect(strokeSpy).toHaveBeenCalled();
+    } finally {
+      rafSpy.mockRestore();
+      randomSpy.mockRestore();
+      ctxSpy.mockRestore();
+    }
+  });
+
   it('draws stars statically without starting the animation loop when reduced motion is preferred (A-2)', () => {
     const ctxSpy = mockCanvasContext();
     const mediaSpy = mockReducedMotion(true);

@@ -23,7 +23,7 @@ const response = (status: number, body: unknown, headers: Record<string, string>
   ({ status, headers: new Headers(headers), json: async () => body }) as Response;
 const NOW = Date.parse('2026-10-06T08:00:00Z');
 const urlOf = (call: unknown[]) => String(call[0]);
-const directCalls = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.filter((c) => urlOf(c).includes('celestrak.org')).length;
+const directCalls = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.filter((c) => urlOf(c).startsWith('https://celestrak.org/')).length;
 const serverCalls = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.filter((c) => urlOf(c) === ALL_GROUPS_URL).length;
 
 describe('satelliteData (ROADMAP item 97)', () => {

@@ -80,6 +80,7 @@ HTMLCanvasElement.prototype.getContext = (() => {
     transform: () => {},
     rect: () => {},
     clip: () => {},
+    createLinearGradient: () => ({ addColorStop: () => {} }),
     // Add more methods if needed
   };
 });
